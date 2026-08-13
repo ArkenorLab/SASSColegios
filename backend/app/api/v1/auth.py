@@ -17,8 +17,11 @@ from app.schemas.auth import (
     UserPublic,
 )
 from app.schemas.guardian import ActivateAccountRequest
+from app.schemas.user import StaffActivateAccountRequest
+from app.schemas.user import UserPublic as StaffAccountPublic
 from app.services import auth as auth_service
 from app.services import guardians as guardians_service
+from app.services import users as users_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -181,3 +184,26 @@ async def activate_account(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     return MessageResponse(message="Cuenta activada. Ya puedes iniciar sesión.")
+
+
+@router.post("/activate-staff-account", response_model=StaffAccountPublic)
+async def activate_staff_account(
+    payload: StaffActivateAccountRequest, request: Request, db: AsyncSession = Depends(get_db)
+) -> StaffAccountPublic:
+    """Equivalente a `/activate-account` pero para cuentas de personal
+
+    (DIRECTOR/DOCENTE) invitadas vía `POST /users/invite` — esas cuentas no
+    tienen un `Guardian` detrás, así que no pueden reusar ese flujo
+    directamente. Mismo principio: la persona define su propia contraseña
+    con un enlace de un solo uso, nunca una temporal generada por el sistema.
+    """
+    try:
+        user = await users_service.activate_staff_account(
+            db, token=payload.token, password=payload.password, ip_address=_client_ip(request)
+        )
+    except users_service.UserServiceError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    user_with_role = await users_repo.get_by_id_with_role(db, user.id)
+    assert user_with_role is not None
+    return StaffAccountPublic.from_model(user_with_role)

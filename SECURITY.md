@@ -73,10 +73,14 @@ de producción real.
   desarrollo (falla al arrancar en vez de operar con un hueco silencioso),
   documentación de la API (Swagger/ReDoc) deshabilitada fuera de
   desarrollo.
-- **Pendiente, sin fase asignada**: gestión de usuarios/roles/permisos,
-  visor de auditoría y configuración institucional vía API (hoy solo
-  existen por `scripts/seed.py` y acceso directo a la base) — ver la nota
-  en API.md, sección "Grupos de endpoints planeados".
+- **Implementado (Fase 19)**: gestión de usuarios (invitar/listar/activar/
+  desactivar) y visor de auditoría vía API — ver `POST /api/v1/users/invite`
+  y `GET /api/v1/audit-logs` en API.md. Cambiar qué permisos tiene un rol
+  sigue siendo editar `scripts/seed.py` directamente (`GET /api/v1/roles`
+  es de solo lectura).
+- **Pendiente, sin fase asignada**: configuración institucional vía API
+  (hoy solo existe por acceso directo a la base) — ver la nota en API.md,
+  sección "Grupos de endpoints planeados".
 
 ### Incidente detectado en la Fase 5 (corregido antes de mergear)
 

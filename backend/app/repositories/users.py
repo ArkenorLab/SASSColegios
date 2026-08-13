@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -7,6 +7,19 @@ from app.db.models import Role, User
 
 async def get_by_id(db: AsyncSession, user_id: int) -> User | None:
     return (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+
+
+async def search(
+    db: AsyncSession, institution_id: int, *, page: int, page_size: int
+) -> tuple[list[User], int]:
+    stmt = (
+        select(User).options(selectinload(User.role)).where(User.institution_id == institution_id)
+    )
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+
+    stmt = stmt.order_by(User.id).offset((page - 1) * page_size).limit(page_size)
+    rows = (await db.execute(stmt)).scalars().all()
+    return list(rows), total
 
 
 async def list_ids_by_role_name(db: AsyncSession, institution_id: int, role_name: str) -> list[int]:

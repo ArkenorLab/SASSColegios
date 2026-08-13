@@ -50,12 +50,13 @@ Regla dura: la autorización (RBAC, pertenencia de un recurso al usuario
 autenticado) se valida siempre en `services`/`api`, nunca solo en el frontend.
 Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
 
-## Frontend — rutas (desde la Fase 11, completo desde la Fase 18)
+## Frontend — rutas (desde la Fase 11, completo desde las Fases 18/19)
 
 ```text
 /                      Landing pública (marketing, sin autenticación)
 /privacidad            Política de tratamiento de datos personales (Ley 1581/2012)
 /login                 Formulario real contra POST /api/v1/auth/login
+/activar-cuenta        Activación de cuenta (acudiente O personal — intenta ambos endpoints)
 
 /admin                 Dashboard con indicadores reales (DIRECTOR)
 /admin/estudiantes     Listar/crear/editar; detalle con acudientes/matrículas/cartera/boletines
@@ -67,6 +68,8 @@ Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
 /admin/eventos         Listar/crear; detalle con transición de estado
 /admin/mensajeria      Conversaciones con acudientes + hilo
 /admin/galeria         Álbumes + subida de fotos
+/admin/usuarios        Invitar/listar/activar/desactivar cuentas DIRECTOR/DOCENTE
+/admin/auditoria       Log de auditoría, filtrable por acción/recurso
 
 /portal                Mis hijos (filtrado automático por el backend para PADRE)
 /portal/hijos/[id]     Matrícula, estado de cuenta, boletines (con descarga por URL firmada)
@@ -180,16 +183,20 @@ FASE 14  Hardening de seguridad                         ✔ completada
 FASE 15  Docker de producción                           ✔ completada
 FASE 16  Despliegue en Oracle Cloud                     ✔ documentado (sin ejecutar — ver nota)
 FASE 17  Monitoring + Backups verificados               ✔ documentado (backups probados; monitoreo externo pendiente)
-FASE 18  UI completa: panel Director + portal Acudiente ← este commit
+FASE 18  UI completa: panel Director + portal Acudiente ✔ completada
+FASE 19  Usuarios, roles y auditoría                    ← este commit
 ```
 
-**Fase 18** no estaba en el roadmap original de FASE 0 — se agrega después
-de cerrar la Fase 17, a solicitud explícita, para resolver exactamente el
-hueco que quedó documentado en la sección "Frontend — rutas" (arriba):
-`/admin` y `/portal` eran solo placeholders de bienvenida pese a que toda
-la funcionalidad de negocio ya existía y estaba probada en la API. Detalle
-completo (qué se construyó, qué se validó de verdad contra el backend real,
-y qué queda fuera todavía) en `progress.md`.
+**Fases 18 y 19** no estaban en el roadmap original de FASE 0 — se agregan
+después de cerrar la Fase 17, a solicitud explícita. La Fase 18 resuelve el
+hueco documentado en la sección "Frontend — rutas" (arriba): `/admin` y
+`/portal` eran solo placeholders pese a que toda la funcionalidad de
+negocio ya existía y estaba probada en la API. La Fase 19 resuelve el hueco
+operativo que quedó documentado en API.md tras la Fase 14: no había ninguna
+forma de que un Director gestionara otras cuentas ni consultara la
+auditoría salvo por acceso directo a la base. Detalle completo de ambas
+(qué se construyó, qué se validó de verdad contra el backend real, y qué
+queda fuera todavía) en `progress.md`.
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
 (Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,

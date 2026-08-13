@@ -1,4 +1,4 @@
-# Progreso — UI completa (Fase 18)
+# Progreso — UI completa (Fase 18) y Usuarios/Roles/Auditoría (Fase 19)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -95,24 +95,85 @@ navegador real cuando el flujo lo justifica)._
 - [x] Eventos
 - [x] Galería
 
-## Qué queda fuera, todavía (honesto, no silencioso)
+## Qué quedaba fuera de la Fase 18 — resuelto en la Fase 19
 
-- **Gestión de usuarios/roles/permisos y visor de auditoría**: sin endpoint
-  en el backend, así que tampoco hay pantalla — ver la nota de API.md.
-- **E2E de Playwright committeado para estas pantallas nuevas**: la
-  validación de esta fase se hizo con scripts de navegador ad-hoc (no
-  committeados, como los de las Fases 11/13), para no disparar el mismo
-  costo de mantenimiento de un E2E completo por cada una de las ~15
-  pantallas nuevas en una sola fase. Formalizar una suite E2E más amplia
-  (más allá del flujo de login de la Fase 13) sigue siendo trabajo futuro.
+- ~~Gestión de usuarios/roles/permisos y visor de auditoría~~ — **construido**
+  en la Fase 19 (ver abajo).
+- **E2E de Playwright committeado para estas pantallas nuevas**: sigue
+  pendiente — la validación se hizo con scripts de navegador ad-hoc (no
+  committeados), igual que en la Fase 18.
 - **Optimización menor**: `AdminShell`/`PortalShell` y cada página que usa
-  `useCurrentUser()` hacen su propia llamada a `GET /api/v1/auth/me` — hay
-  una pequeña duplicación de esa llamada en páginas que también necesitan
-  el `id` del usuario actual (ej. mensajería). No es un bug, es una
-  oportunidad de limpieza (mover el usuario actual a un contexto de React)
-  que no se justificaba resolver ahora.
-- **Paginación real en listados grandes**: Estudiantes/Acudientes/
-  Matrículas piden hasta 100 registros de una vez en vez de paginar de
-  verdad en la UI — suficiente para el volumen actual de datos de prueba,
-  pero valdría la pena revisar si la institución crece mucho más allá de
-  eso.
+  `useCurrentUser()` hacen su propia llamada a `GET /api/v1/auth/me` — sigue
+  sin resolverse, no se justificaba todavía.
+- **Paginación real en listados grandes**: sigue pendiente.
+
+## Fase 19 — Usuarios, roles y auditoría
+
+Resuelve el hueco operativo real que quedó documentado explícitamente en
+API.md tras la Fase 14: no había ninguna forma de que un Director gestionara
+otras cuentas (crear un segundo Director/Docente) ni de consultar el log de
+auditoría, salvo editando la base de datos directamente.
+
+### Backend
+
+- `POST /api/v1/users/invite` — invita una cuenta DIRECTOR o DOCENTE por
+  correo. Nunca PADRE (tiene su propio flujo vía `Guardian`, ver
+  `app.services.guardians`) ni ESTUDIANTE (sin flujo de alta todavía). Mismo
+  principio que la activación de acudientes: un enlace de un solo uso (48h)
+  para que la persona defina su propia contraseña, nunca una temporal
+  generada por el sistema.
+- `POST /api/v1/auth/activate-staff-account` — equivalente a
+  `/activate-account` pero para estas cuentas (token firmado con un salt
+  distinto, `staff-account-activation`, para que un token de acudiente
+  nunca sirva para activar una cuenta de personal ni viceversa).
+- `GET /api/v1/users` — lista paginada de la institución.
+- `POST /api/v1/users/{id}/status` — activar/desactivar/bloquear. Bloqueado
+  explícitamente el auto-bloqueo (`SelfStatusChangeError` si intentas
+  cambiar tu propia cuenta) para que un Director nunca se deje sin acceso
+  por accidente.
+- `GET /api/v1/roles` — roles con sus permisos (para inspeccionar qué puede
+  hacer cada rol, de cara a futuras pantallas de gestión de permisos).
+- `GET /api/v1/audit-logs` — lista paginada, filtrable por `action`/
+  `resource_type`. `AuditLog` no tiene una relación ORM a `User` (solo la
+  columna `user_id`) a propósito, para no acoplar más esa tabla — el email
+  del actor se resuelve con un `LEFT JOIN` en la misma consulta.
+- Permisos `users:manage`/`audit:read` ya existían en `scripts/seed.py`
+  desde la Fase 4 (asignados a DIRECTOR) — no hizo falta reseed.
+- 13 tests nuevos (invitar, rechazar rol no invitable, rechazar correo
+  duplicado, activar de verdad con el token real de los logs, listar,
+  cambiar estado, bloquear auto-cambio de estado, permisos por rol, y que
+  una acción real aparezca en el log de auditoría). 164/164 tests de
+  backend pasando (dos corridas consecutivas).
+
+### Frontend
+
+- `/admin/usuarios` — invitar + listar + activar/desactivar.
+- `/admin/auditoria` — tabla filtrable por acción.
+- `/activar-cuenta` — **página nueva que tampoco existía para acudientes**:
+  hasta ahora, activar la cuenta de un acudiente solo se había probado
+  contra la API directamente (tests/curl), nunca había una pantalla real.
+  Como el token de acudiente y el de personal usan salts distintos y no
+  hay forma de saber cuál es solo mirando el token, la página intenta
+  primero `/activate-account` y, si el backend lo rechaza como inválido,
+  reintenta con `/activate-staff-account` — un usuario pegando el enlace no
+  necesita saber cuál de los dos es.
+
+### Validado en un navegador real
+
+Invitar un docente desde `/admin/usuarios` → extraer el token real de los
+logs de desarrollo del backend (no un token de prueba armado a mano) →
+activar la cuenta en `/activar-cuenta` (confirmando que el
+intento-y-reintento entre los dos endpoints funciona) → login exitoso como
+ese docente, redirigido a `/portal` (no `/admin`, confirmando que el
+redirect por rol sigue siendo correcto) → login de vuelta como Director →
+`staff_account_invited` y `staff_account_activated` visibles en
+`/admin/auditoria` con el email real. Capturas de pantalla confirman la
+paleta de colores en ambas pantallas nuevas.
+
+### Sigue pendiente después de la Fase 19
+
+- Pantalla para que un Director edite los permisos de un rol (hoy
+  `GET /roles` es de solo lectura — cambiar permisos requiere tocar
+  `scripts/seed.py` y correr el seed de nuevo).
+- E2E committeado, optimización de `useCurrentUser()`, paginación real —
+  los tres puntos que ya quedaban pendientes de la Fase 18.
