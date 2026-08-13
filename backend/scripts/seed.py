@@ -52,8 +52,10 @@ from app.db.session import AsyncSessionLocal
 PERMISSIONS = [
     ("students:read", "Consultar estudiantes"),
     ("students:write", "Crear/editar estudiantes"),
-    ("guardians:read", "Consultar padres/acudientes"),
-    ("guardians:write", "Crear/editar padres/acudientes"),
+    ("guardians:read", "Consultar todos los padres/acudientes de la institución"),
+    ("guardians:write", "Crear/editar padres/acudientes, vincularlos a estudiantes"),
+    ("guardians:read_self", "Consultar el propio perfil de acudiente"),
+    ("guardians:write_self", "Editar el propio perfil de acudiente"),
     ("enrollments:read", "Consultar matrículas"),
     ("enrollments:write", "Crear/editar matrículas"),
     ("payments:read", "Consultar pagos y cartera"),
@@ -68,7 +70,14 @@ PERMISSIONS = [
 
 ROLE_PERMISSIONS = {
     "DIRECTOR": [code for code, _ in PERMISSIONS],
-    "PADRE": ["students:read", "enrollments:read", "payments:read", "reports:read"],
+    "PADRE": [
+        "students:read",
+        "guardians:read_self",
+        "guardians:write_self",
+        "enrollments:read",
+        "payments:read",
+        "reports:read",
+    ],
     "DOCENTE": ["students:read", "reports:read", "reports:write"],
     "ESTUDIANTE": ["reports:read"],
 }

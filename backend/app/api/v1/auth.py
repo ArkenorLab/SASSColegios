@@ -16,7 +16,9 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     UserPublic,
 )
+from app.schemas.guardian import ActivateAccountRequest
 from app.services import auth as auth_service
+from app.services import guardians as guardians_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -160,3 +162,22 @@ async def reset_password(
     except auth_service.AuthError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return MessageResponse(message="Contraseña restablecida. Ya puedes iniciar sesión.")
+
+
+@router.post("/activate-account", response_model=MessageResponse)
+async def activate_account(
+    payload: ActivateAccountRequest, request: Request, db: AsyncSession = Depends(get_db)
+) -> MessageResponse:
+    """El acudiente define su propia contraseña con el enlace de activación
+
+    que el Director disparó (`POST /guardians/{id}/create-account`) — nunca
+    una contraseña temporal generada por el sistema (ver ARCHITECTURE.md).
+    """
+    try:
+        await guardians_service.activate_account(
+            db, token=payload.token, password=payload.password, ip_address=_client_ip(request)
+        )
+    except guardians_service.GuardianServiceError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    return MessageResponse(message="Cuenta activada. Ya puedes iniciar sesión.")

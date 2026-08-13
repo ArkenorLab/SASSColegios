@@ -8,7 +8,9 @@ from app.db.enums import StudentStatus
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import guardians as guardians_repo
+from app.repositories import student_guardians as student_guardians_repo
 from app.repositories import students as students_repo
+from app.schemas.guardian import GuardianPublic, StudentGuardianLinkCreate, StudentGuardianPublic
 from app.schemas.student import (
     PageMeta,
     StudentCreate,
@@ -18,6 +20,7 @@ from app.schemas.student import (
     StudentStatusUpdate,
     StudentUpdate,
 )
+from app.services import guardians as guardians_service
 from app.services import students as students_service
 from app.services.authorization import user_can_view_student
 
@@ -180,3 +183,78 @@ async def delete_student(
         )
     except students_service.StudentServiceError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@router.get("/{student_id}/guardians", response_model=list[StudentGuardianPublic])
+async def list_student_guardians(
+    student_id: int,
+    user: User = Depends(require_permission("students:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[StudentGuardianPublic]:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None or not await user_can_view_student(db, user, student):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    links = await student_guardians_repo.list_for_student(db, student_id)
+    return [StudentGuardianPublic.from_model(link) for link in links]
+
+
+@router.post(
+    "/{student_id}/guardians",
+    response_model=StudentGuardianPublic,
+    status_code=status.HTTP_201_CREATED,
+)
+async def link_guardian_to_student(
+    student_id: int,
+    payload: StudentGuardianLinkCreate,
+    request: Request,
+    user: User = Depends(require_permission("guardians:write")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentGuardianPublic:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    guardian = await guardians_repo.get_by_id(db, user.institution_id, payload.guardian_id)
+    if guardian is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Acudiente no encontrado.")
+
+    try:
+        link = await guardians_service.link_student_guardian(
+            db,
+            student=student,
+            guardian=guardian,
+            relationship_type=payload.relationship_type,
+            is_primary_contact=payload.is_primary_contact,
+            financial_responsible=payload.financial_responsible,
+            can_pickup=payload.can_pickup,
+            actor=user,
+            ip_address=_client_ip(request),
+        )
+    except guardians_service.DuplicateLinkError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+    return StudentGuardianPublic(
+        guardian=GuardianPublic.from_model(guardian),
+        relationship_type=link.relationship_type,
+        is_primary_contact=link.is_primary_contact,
+        financial_responsible=link.financial_responsible,
+        can_pickup=link.can_pickup,
+    )
+
+
+@router.delete("/{student_id}/guardians/{guardian_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def unlink_guardian_from_student(
+    student_id: int,
+    guardian_id: int,
+    request: Request,
+    user: User = Depends(require_permission("guardians:write")),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    link = await student_guardians_repo.get_link(db, student_id, guardian_id)
+    if link is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vínculo no encontrado.")
+
+    await guardians_service.unlink_student_guardian(
+        db, link=link, actor=user, ip_address=_client_ip(request)
+    )
