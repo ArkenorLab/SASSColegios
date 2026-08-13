@@ -1,1 +1,36 @@
 @import "tailwindcss";
+
+/* Colores de marca de la guardería (pedidos por el negocio): amarillo,
+   rojo, azul turquí y blanco. El turquí es el color primario (navegación,
+   botones principales); amarillo y rojo son acentos con un significado
+   semántico claro (destacado / alerta-destructivo), nunca decorativos sin
+   propósito — importante en pantallas que muestran cartera vencida o
+   acciones de eliminar. */
+@theme {
+  --color-brand-turquoise-50: #eefcfb;
+  --color-brand-turquoise-100: #d4f5f3;
+  --color-brand-turquoise-300: #6fd8d1;
+  --color-brand-turquoise-500: #1ba9a0;
+  --color-brand-turquoise-600: #148b83;
+  --color-brand-turquoise-700: #0f6d67;
+  --color-brand-turquoise-900: #0a4441;
+
+  --color-brand-yellow-50: #fffbeb;
+  --color-brand-yellow-100: #fff3c4;
+  --color-brand-yellow-300: #ffe066;
+  --color-brand-yellow-500: #ffc93c;
+  --color-brand-yellow-600: #e6a815;
+  --color-brand-yellow-700: #b8850c;
+
+  --color-brand-red-50: #fdecec;
+  --color-brand-red-100: #fbd5d5;
+  --color-brand-red-300: #ef8f8f;
+  --color-brand-red-500: #e0483f;
+  --color-brand-red-600: #c73830;
+  --color-brand-red-700: #9c2c26;
+}
+
+body {
+  background-color: #ffffff;
+  color: #1f2937;
+}
