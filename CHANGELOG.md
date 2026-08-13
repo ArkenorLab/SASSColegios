@@ -175,6 +175,33 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   por su cuenta). Verificado con un rebuild completo del stack: los cinco
   contenedores reportan `healthy`, y backend/E2E pasan sin fallos contra
   el stack reconstruido.
+- Fase 16/17 — Despliegue, backups y monitoreo (documentación + runbooks,
+  no un despliegue real — sin credenciales de Oracle Cloud ni dominio
+  confirmado, ver la nota en el roadmap de ARCHITECTURE.md):
+  - **HTTPS**: `infra/nginx/nginx.conf` ahora sirve
+    `/.well-known/acme-challenge/` siempre (seguro sin dominio, requisito
+    de Certbot); `infra/nginx/nginx.prod-ssl.conf.example` es la plantilla
+    completa con `listen 443 ssl` + redirección HTTP→HTTPS, validada de
+    verdad con `nginx -t` contra un certificado autofirmado de prueba
+    (nginx no puede arrancar con un `ssl_certificate` que no existe, así
+    que no se pudo dejar como config activa sin un dominio real). Nuevo
+    servicio `certbot` en `docker-compose.prod.yml` para la renovación
+    automática. Procedimiento paso a paso completo en DEPLOYMENT.md,
+    sección "HTTPS con Let's Encrypt".
+  - **Rotación de logs**: `docker-compose.yml` agrega `x-logging` (driver
+    `json-file`, 10MB x 3 archivos) a los cinco servicios — sección 22 del
+    requerimiento original, nunca implementada hasta ahora; sin esto el
+    log de cada contenedor crecía sin límite.
+  - **Backups**: `scripts/backup_db.sh`/`restore_db.sh`, probados de
+    verdad (no solo escritos) con un ciclo completo backup → restaurar en
+    una base nueva → verificar que los datos coinciden, contra un
+    Postgres real de desarrollo. Ver BACKUPS.md para el detalle completo
+    y qué queda pendiente de probar contra producción real.
+  - **Monitoreo**: MONITORING.md documenta lo que ya existe y está
+    probado (healthchecks de contenedor de la Fase 15, logs
+    estructurados con rotación) frente a lo que depende de credenciales
+    reales de Oracle Cloud (alarmas nativas, un monitor externo de
+    uptime tipo Uptime Kuma).
 
 ### Fixed
 
