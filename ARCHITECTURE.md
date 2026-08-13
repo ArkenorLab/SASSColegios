@@ -101,8 +101,8 @@ FASE 1   Aprobación de decisiones pendientes         ✔ completada (parcial �
 FASE 2   Inicialización del proyecto                 ✔ completada
 FASE 3   Base de datos (modelo definitivo, migraciones, seeds)  ✔ completada
 FASE 4   Auth/RBAC                                    ✔ completada
-FASE 5   Estudiantes                                  ← este commit
-FASE 6   Padres/Acudientes
+FASE 5   Estudiantes                                  ✔ completada
+FASE 6   Padres/Acudientes                             ← este commit
 FASE 7   Grados/Cursos/Año académico + Matrículas + documentos
 FASE 8   Mensualidades/Pagos/Cartera + política de mora
 FASE 9   Boletines

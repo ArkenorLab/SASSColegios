@@ -30,3 +30,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   la base de datos. Adaptador de email de desarrollo (`ConsoleEmailSender`)
   para probar el flujo de recuperación de contraseña sin proveedor real
   todavía. 20 tests (unit + integración contra Postgres/Redis reales).
+- Fase 5 — Estudiantes: CRUD completo, máquina de estados (`app.domain.
+  students`), soft delete (solo para `PREINSCRITO` sin historial), búsqueda
+  paginada (nombre/documento/estado/rango de edad), edad calculada
+  automáticamente. Primera implementación real de la protección anti-IDOR/
+  BOLA (`user_can_view_student`): un acudiente solo ve a sus propios hijos.
+
+### Fixed
+
+- Fase 5: corregido un bug de autorización encontrado por los propios tests
+  antes de mergear — `user_can_view_student` decidía el alcance por si
+  existía un `Guardian` vinculado en vez de por el rol de la cuenta, dejando
+  sin querer acceso total a cualquier cuenta PADRE todavía no vinculada. Ver
+  SECURITY.md, sección "Incidente detectado en la Fase 5".
