@@ -1,5 +1,6 @@
 import secrets
 
+from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.security import hash_password
@@ -36,3 +37,10 @@ async def create_user(
         await session.commit()
         await session.refresh(user)
         return user
+
+
+async def login(client: AsyncClient, user: User, password: str) -> None:
+    response = await client.post(
+        "/api/v1/auth/login", json={"email": user.email, "password": password}
+    )
+    assert response.status_code == 200, response.text

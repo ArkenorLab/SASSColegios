@@ -1,0 +1,182 @@
+import math
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.deps import require_permission
+from app.db.enums import StudentStatus
+from app.db.models import User
+from app.db.session import get_db
+from app.repositories import guardians as guardians_repo
+from app.repositories import students as students_repo
+from app.schemas.student import (
+    PageMeta,
+    StudentCreate,
+    StudentListItem,
+    StudentPage,
+    StudentPublic,
+    StudentStatusUpdate,
+    StudentUpdate,
+)
+from app.services import students as students_service
+from app.services.authorization import user_can_view_student
+
+router = APIRouter(prefix="/students", tags=["students"])
+
+
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
+
+
+@router.post("", response_model=StudentPublic, status_code=status.HTTP_201_CREATED)
+async def create_student(
+    payload: StudentCreate,
+    request: Request,
+    user: User = Depends(require_permission("students:write")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentPublic:
+    try:
+        student = await students_service.create_student(
+            db,
+            institution_id=user.institution_id,
+            actor=user,
+            ip_address=_client_ip(request),
+            fields=payload.model_dump(),
+        )
+    except students_service.DuplicateStudentError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+    return StudentPublic.from_model(student)
+
+
+@router.get("", response_model=StudentPage)
+async def list_students(
+    q: str | None = None,
+    status_filter: StudentStatus | None = Query(default=None, alias="status"),
+    min_age: int | None = Query(default=None, ge=0),
+    max_age: int | None = Query(default=None, ge=0),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(require_permission("students:read")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentPage:
+    # Un acudiente solo ve a sus hijos (nunca a todo el listado de la
+    # institución) — mismo principio que `user_can_view_student`. La decisión
+    # de aplicar el filtro es por ROL, no por si existe un `Guardian`: un
+    # padre sin `Guardian` vinculado debe ver una lista vacía, no la lista
+    # completa sin filtrar.
+    guardian_id: int | None = None
+    if user.role.name == "PADRE":
+        guardian = await guardians_repo.get_by_user_id(db, user.id)
+        if guardian is None:
+            return StudentPage(
+                items=[], meta=PageMeta(page=page, page_size=page_size, total=0, pages=0)
+            )
+        guardian_id = guardian.id
+
+    students, total = await students_repo.search(
+        db,
+        institution_id=user.institution_id,
+        guardian_id=guardian_id,
+        q=q,
+        status=status_filter,
+        min_age=min_age,
+        max_age=max_age,
+        page=page,
+        page_size=page_size,
+    )
+
+    pages = math.ceil(total / page_size) if total else 0
+    return StudentPage(
+        items=[StudentListItem.from_model(s) for s in students],
+        meta=PageMeta(page=page, page_size=page_size, total=total, pages=pages),
+    )
+
+
+@router.get("/{student_id}", response_model=StudentPublic)
+async def get_student(
+    student_id: int,
+    user: User = Depends(require_permission("students:read")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentPublic:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+
+    # 404 (no 403) cuando el estudiante existe pero no es accesible: no le
+    # confirmamos a un usuario no autorizado que el recurso existe.
+    if student is None or not await user_can_view_student(db, user, student):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    return StudentPublic.from_model(student)
+
+
+@router.patch("/{student_id}", response_model=StudentPublic)
+async def update_student(
+    student_id: int,
+    payload: StudentUpdate,
+    request: Request,
+    user: User = Depends(require_permission("students:write")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentPublic:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    fields = payload.model_dump(exclude_unset=True)
+
+    if "doc_number" in fields or "doc_type" in fields:
+        doc_type = fields.get("doc_type", student.doc_type)
+        doc_number = fields.get("doc_number", student.doc_number)
+        if doc_number:
+            existing = await students_repo.get_by_document(
+                db, user.institution_id, doc_type, doc_number
+            )
+            if existing is not None and existing.id != student.id:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, "Ya existe un estudiante con ese documento."
+                )
+
+    student = await students_service.update_student(
+        db, student=student, actor=user, ip_address=_client_ip(request), fields=fields
+    )
+    return StudentPublic.from_model(student)
+
+
+@router.post("/{student_id}/status", response_model=StudentPublic)
+async def change_student_status(
+    student_id: int,
+    payload: StudentStatusUpdate,
+    request: Request,
+    user: User = Depends(require_permission("students:write")),
+    db: AsyncSession = Depends(get_db),
+) -> StudentPublic:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    try:
+        student = await students_service.change_status(
+            db, student=student, target=payload.status, actor=user, ip_address=_client_ip(request)
+        )
+    except students_service.InvalidTransitionError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    return StudentPublic.from_model(student)
+
+
+@router.delete("/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_student(
+    student_id: int,
+    request: Request,
+    user: User = Depends(require_permission("students:write")),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    try:
+        await students_service.soft_delete_student(
+            db, student=student, actor=user, ip_address=_client_ip(request)
+        )
+    except students_service.StudentServiceError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
