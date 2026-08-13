@@ -37,6 +37,14 @@ frontend/playwright/.cache/
 # Docker
 *.local.yml
 
+# Certificados reales de Let's Encrypt/Certbot — nunca en el repo (ver
+# DEPLOYMENT.md, sección "HTTPS con Let's Encrypt"). Las carpetas existen
+# vacías (.gitkeep) para que `docker compose` no las cree como root.
+infra/nginx/certbot/conf/*
+!infra/nginx/certbot/conf/.gitkeep
+infra/nginx/certbot/www/*
+!infra/nginx/certbot/www/.gitkeep
+
 # OS / editors
 .DS_Store
 Thumbs.db

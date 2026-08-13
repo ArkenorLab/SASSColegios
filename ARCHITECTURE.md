@@ -166,8 +166,8 @@ FASE 12  Eventos + Mensajería básica + Galería         ✔ completada
 FASE 13  Testing exhaustivo (unit/integration/E2E)      ✔ completada
 FASE 14  Hardening de seguridad                         ✔ completada
 FASE 15  Docker de producción                           ✔ completada
-FASE 16  Despliegue en Oracle Cloud                     ← este commit
-FASE 17  Monitoring + Backups verificados
+FASE 16  Despliegue en Oracle Cloud                     ✔ documentado (sin ejecutar — ver nota)
+FASE 17  Monitoring + Backups verificados               ✔ documentado (backups probados; monitoreo externo pendiente)
 ```
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
@@ -176,3 +176,13 @@ política de mora sin bloqueo automático (solo aviso + cartera). Decisiones aú
 abiertas (no bloquean la Fase 2, sí bloquean fases posteriores): shape exacto
 del VPS (Ampere ARM vs x86), nombre real del dominio, testing E2E con
 Playwright, alcance de facturación electrónica DIAN, idioma único vs i18n.
+
+**Nota sobre las Fases 16/17**: "accesos ya existen" (arriba) nunca vino con
+las credenciales concretas (IP del VPS, nombre real de dominio, acceso SSH)
+— siguen siendo dos de las decisiones "aún abiertas" de la lista de arriba,
+sin resolver. Por eso estas dos fases se completaron como documentación y
+herramientas *listas para ejecutar* (runbooks paso a paso, el servicio
+`certbot`, `scripts/backup_db.sh`/`restore_db.sh` probados de verdad contra
+un Postgres real), no como un despliegue real ya hecho — ver DEPLOYMENT.md,
+BACKUPS.md y MONITORING.md para el detalle exacto de qué se pudo probar y
+qué queda pendiente de ejecutar el día que existan esas credenciales.
