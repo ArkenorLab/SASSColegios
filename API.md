@@ -51,12 +51,37 @@ evalúa el permiso del rol contra la base de datos en cada request.
 | GET | `/api/v1/students/{id}/guardians` | Acudientes vinculados a un estudiante (con su `relationship_type`/`is_primary_contact`/etc). | `students:read` (+ anti-IDOR) |
 | POST | `/api/v1/students/{id}/guardians` | Vincular un acudiente existente a un estudiante. `409` si ya estaba vinculado. | `guardians:write` |
 | DELETE | `/api/v1/students/{id}/guardians/{guardian_id}` | Desvincular. | `guardians:write` |
+| GET | `/api/v1/students/{id}/enrollments` | Historial de matrículas del estudiante, un registro por año académico. | `enrollments:read` (+ anti-IDOR) |
+
+Configuración académica (`academic:read`/`academic:write` — sin paginación,
+son catálogos chicos: unas pocas decenas de filas como mucho):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST/GET | `/api/v1/academic-years` | Crear/listar años académicos. `409` si el año ya existe. |
+| POST | `/api/v1/academic-years/{id}/set-current` | Marca ese año como el actual — desmarca cualquier otro. |
+| POST/GET | `/api/v1/academic-years/{id}/periods` | Crear/listar periodos de un año (no se asume que sean 4 — sección 21). |
+| POST/GET | `/api/v1/grades` | Crear/listar grados. `409` si el nombre ya existe. |
+| PATCH | `/api/v1/grades/{id}` | Editar (incluye activar/desactivar). |
+| POST/GET | `/api/v1/courses` | Crear/listar cursos (filtros `academic_year_id`/`grade_id`). `409` si el nombre ya existe para ese grado+año. |
+| PATCH | `/api/v1/courses/{id}` | Editar (incluye activar/desactivar). |
+| POST/GET | `/api/v1/document-types` | Crear/listar tipos de documento requeridos para matrícula (sección 14). |
+| PATCH | `/api/v1/document-types/{id}` | Editar (obligatorio/opcional, activar/desactivar). |
+
+Matrículas (`enrollments:read`/`enrollments:write`):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/v1/enrollments` | Matricular un estudiante en un curso de un año. Arranca en `PRE_MATRICULA`. `409` si el curso no es de ese año o si ya existe una matrícula para ese estudiante+año. Crea automáticamente el checklist de documentos requeridos. |
+| GET | `/api/v1/enrollments` | Buscar/listar, paginado (filtros `academic_year_id`/`course_id`/`status`). Un acudiente solo ve las de sus hijos. |
+| GET | `/api/v1/enrollments/{id}` | Detalle. Mismo anti-IDOR que estudiantes (`404`, no `403`). |
+| POST | `/api/v1/enrollments/{id}/status` | Cambiar de estado (`app.domain.enrollments`); confirmar como `MATRICULADO` también avanza al estudiante de `PREINSCRITO` a `MATRICULADO`. |
+| GET | `/api/v1/enrollments/{id}/documents` | Checklist de documentos de esa matrícula. |
+| POST | `/api/v1/enrollments/{id}/documents/{document_type_id}/status` | Cambiar el estado de un documento (`PENDIENTE`/`SUBIDO`/`APROBADO`/`RECHAZADO`). La subida real del archivo llega en la Fase 9 (Object Storage) — hoy solo se rastrea el estado. |
 
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/grades  /courses  /academic-years  /academic-periods                                                     (Fase 7)
-/api/v1/enrollments      + /enrollments/{id}/documents                                                            (Fase 7)
 /api/v1/charges          (mensualidades) + /charges/{id}/payments + /charges/{id}/discounts                       (Fase 8)
 /api/v1/reports          (boletines)                                                                              (Fase 9)
 /api/v1/events                                                                                                    (Fase 12)
