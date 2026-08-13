@@ -78,11 +78,27 @@ Matrículas (`enrollments:read`/`enrollments:write`):
 | POST | `/api/v1/enrollments/{id}/status` | Cambiar de estado (`app.domain.enrollments`); confirmar como `MATRICULADO` también avanza al estudiante de `PREINSCRITO` a `MATRICULADO`. |
 | GET | `/api/v1/enrollments/{id}/documents` | Checklist de documentos de esa matrícula. |
 | POST | `/api/v1/enrollments/{id}/documents/{document_type_id}/status` | Cambiar el estado de un documento (`PENDIENTE`/`SUBIDO`/`APROBADO`/`RECHAZADO`). La subida real del archivo llega en la Fase 9 (Object Storage) — hoy solo se rastrea el estado. |
+| GET | `/api/v1/students/{id}/charges` | Estado de cuenta del estudiante: todas sus mensualidades con saldo y estado ya calculados. | `payments:read` (+ anti-IDOR) |
+
+Mensualidades/Pagos/Cartera (`payments:read`/`payments:write`/`payments:void`
+— política de mora: solo aviso, sin bloqueo automático, ver decisión
+aprobada en ARCHITECTURE.md):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST/GET | `/api/v1/payment-concepts` | Crear/listar conceptos de cobro (matrícula, mensualidad, otro). |
+| POST | `/api/v1/charges` | Generar una mensualidad para un estudiante+matrícula+concepto. Arranca en `PENDIENTE` con saldo completo. |
+| GET | `/api/v1/charges` | Buscar/listar, paginado (filtro `status`). Un acudiente solo ve las de sus hijos. Cada item trae `balance`/`paid` ya calculados. |
+| GET | `/api/v1/charges/{id}` | Detalle. Mismo anti-IDOR que estudiantes/matrículas. |
+| POST | `/api/v1/charges/{id}/payments` | Registrar un pago. `400` si el monto excede el saldo pendiente o si la mensualidad está anulada. Recalcula el estado (`PAGADA`/`PARCIAL`). |
+| POST | `/api/v1/charges/{id}/payments/{payment_id}/void` | Anular un pago (requiere motivo). Nunca borra el registro — recalcula el saldo/estado. |
+| POST | `/api/v1/charges/{id}/adjustments` | Agregar descuento o recargo (monto fijo XOR porcentaje, nunca ambos). |
+| POST | `/api/v1/charges/{id}/cancel` | Anular la mensualidad completa (requiere motivo). `400` si ya está pagada. |
+| POST | `/api/v1/charges/refresh-overdue` | Recalcula el estado de todas las mensualidades abiertas de la institución (ej. `PENDIENTE`→`VENCIDA` al pasar el periodo de gracia). Sin scheduler todavía — se dispara a mano hasta la Fase 17. |
 
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/charges          (mensualidades) + /charges/{id}/payments + /charges/{id}/discounts                       (Fase 8)
 /api/v1/reports          (boletines)                                                                              (Fase 9)
 /api/v1/events                                                                                                    (Fase 12)
 /api/v1/conversations    + /conversations/{id}/messages                                                           (Fase 12)

@@ -54,6 +54,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   (confirmar `MATRICULADO` avanza al estudiante de `PREINSCRITO`), checklist
   automático de documentos requeridos al matricular, historial de matrículas
   por estudiante, y el mismo anti-IDOR de estudiantes aplicado a matrículas.
+- Fase 8 — Mensualidades/Pagos/Cartera: generación de mensualidades,
+  registro/anulación de pagos (nunca se borran, solo se anulan con motivo),
+  descuentos/recargos (monto fijo XOR porcentaje), anulación de mensualidad
+  completa, y la política de mora aprobada en FASE 0 (`app.domain.billing`):
+  solo cambia el estado visible en cartera (`PENDIENTE`→`VENCIDA` tras el
+  periodo de gracia configurable), nunca bloquea nada automáticamente. Saldo
+  y estado siempre se recalculan a partir de los pagos/ajustes reales, nunca
+  se guardan como un número aparte que se pueda desincronizar.
 
 ### Fixed
 
@@ -62,3 +70,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   existía un `Guardian` vinculado en vez de por el rol de la cuenta, dejando
   sin querer acceso total a cualquier cuenta PADRE todavía no vinculada. Ver
   SECURITY.md, sección "Incidente detectado en la Fase 5".
+- Fase 8: una mensualidad recién creada reventaba con `MissingGreenlet` al
+  serializar la respuesta — sus colecciones `payments`/`adjustments` nunca se
+  cargaron con `selectinload`, y ni leerlas ni asignarlas dentro de un
+  `AsyncSession` puede disparar un lazy-load implícito (solo `await session.
+  execute(...)` puede). Corrección: el router vuelve a pedir el cargo recién
+  creado vía `billing_repo.get_charge` (que sí precarga esas relaciones)
+  antes de serializarlo — mismo patrón que ya usaba `enrollments` para sus
+  documentos.
