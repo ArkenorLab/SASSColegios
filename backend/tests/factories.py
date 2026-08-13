@@ -4,9 +4,9 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.security import hash_password
+from app.db import session as db_session
 from app.db.enums import UserStatus
 from app.db.models import Institution, Role, User
-from app.db.session import AsyncSessionLocal
 
 
 async def create_user(
@@ -20,8 +20,14 @@ async def create_user(
 
     DATABASE_URL. Asume que `scripts.seed` ya corrió (roles/institución
     existentes) — ver orden de pasos en `.github/workflows/ci.yml`.
+
+    Resuelve `db_session.AsyncSessionLocal` en cada llamada (no la importa
+    por nombre) a propósito: el fixture `client` de `conftest.py` la
+    reemplaza por una fábrica atada a la transacción de ese test — importar
+    el nombre directamente capturaría la referencia original y el rollback
+    de aislamiento entre tests no aplicaría a lo que esta función crea.
     """
-    async with AsyncSessionLocal() as session:
+    async with db_session.AsyncSessionLocal() as session:
         institution = (await session.execute(select(Institution))).scalars().first()
         role = (await session.execute(select(Role).where(Role.name == role_name))).scalar_one()
 

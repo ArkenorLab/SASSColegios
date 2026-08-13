@@ -125,6 +125,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     extremo a extremo contra el stack real en Docker: un acudiente crea una
     conversación, dirección responde, el acudiente marca como leído y el
     contador baja a cero; una foto sube y se descarga por su URL firmada.
+- Fase 13 — Testing exhaustivo:
+  - Aislamiento real por test: `backend/tests/conftest.py` envuelve cada
+    test en una transacción con SAVEPOINT que se revierte al terminar
+    (`join_transaction_mode="create_savepoint"`), y las factories que
+    crean datos directamente (no solo las peticiones HTTP) quedan atadas
+    a la misma transacción. Resuelve la limitación de aislamiento marcada
+    varias veces en fases anteriores — verificado insertando 129 tests
+    creadores de datos y confirmando que el conteo de filas en la base de
+    test no cambia entre corridas completas consecutivas.
+  - Base de datos de test dedicada (`happyface_test`), separada de la de
+    desarrollo — nunca vuelve a acumular cientos de estudiantes de prueba
+    en la base con la que se navega manualmente la app.
+  - Unit tests nuevos para lógica pura que solo tenía cobertura indirecta
+    vía integración: `app.domain.enrollments`/`app.domain.events`
+    (máquinas de estado) y `app.domain.files.validate_photo_file`.
+  - Primer suite de E2E real con Playwright (`frontend/e2e/auth.spec.ts`),
+    contra el stack completo en Docker: formaliza la validación manual de
+    la Fase 11 en tests committeados y repetibles (`npm run test:e2e`).
+    Ver la sección "Testing" de ARCHITECTURE.md por qué **no** está en el
+    workflow de CI todavía (requiere su propio job con Docker Compose) —
+    marcado como pendiente explícito, no como hecho.
+  - 146/146 tests de backend pasando (dos corridas consecutivas).
 
 ### Fixed
 
@@ -181,3 +203,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     por rol, nunca por una lista fija congelada en el momento de creación.
     Cubierto explícitamente por
     `test_new_director_sees_conversation_created_before_they_existed`.
+- Fase 13: la primera versión del test E2E de login era intermitente bajo
+  carga — mismo tipo de problema de hidratación que el bug de NGINX de la
+  Fase 11, esta vez sin NGINX de por medio: `page.fill()` puede escribir el
+  valor en el DOM antes de que React termine de hidratar el formulario, y
+  en cuanto la hidratación reconcilia el input controlado, lo pisa de
+  vuelta a `""` — el submit terminaba enviando campos vacíos (`422` con
+  ambos campos en blanco). Una verificación inmediata después de `fill()`
+  no lo detectaba porque el pisado ocurre un instante después, no antes.
+  Corrección: `fillReliably()` en `frontend/e2e/auth.spec.ts` reintenta
+  rellenar y confirma el valor después de una pausa, en vez de asumir que
+  un solo `fill()` es suficiente. Verificado con cuatro corridas completas
+  consecutivas de la suite E2E sin fallos.

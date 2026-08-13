@@ -122,6 +122,31 @@ desarrollo local se sigue usando un contenedor Postgres propio
 (`docker-compose.dev.yml`); `DATABASE_URL` es la única variable que cambia
 entre entornos. Ver `DEPLOYMENT.md`.
 
+## Testing (desde la Fase 13)
+
+**Backend** — unit (`app.domain.*`, funciones puras, sin DB) + integration
+(API + Postgres/Redis reales, incluyendo los casos negativos de RBAC/anti-
+IDOR — no basta con probarlo "en teoría"). Cada test corre dentro de su
+propia transacción con SAVEPOINT, revertida al terminar
+(`backend/tests/conftest.py`): ni las peticiones HTTP ni las factories que
+crean datos directamente dejan residuos para el siguiente test, incluso
+cuando la app hace `commit()` internamente (`join_transaction_mode=
+"create_savepoint"` de SQLAlchemy). En CI esto corre sobre el Postgres
+efímero del workflow; en local, contra una base de test dedicada
+(`happyface_test`, separada de la de desarrollo) — ver CONTRIBUTING.md.
+
+**Frontend E2E** — Playwright (`frontend/e2e/`), contra el stack real en
+Docker (NGINX + frontend + backend + Postgres + Redis), nunca mocks: cubre
+el flujo de login real (credenciales inválidas muestran el error real del
+backend, login correcto redirige por rol, la sesión persiste al recargar
+vía la cookie httpOnly, logout la invalida, acceso directo a una ruta
+protegida sin sesión redirige a `/login`). Corre con `npm run test:e2e`
+(ver CONTRIBUTING.md) — **todavía no está en el workflow de CI**: sumarlo
+requeriría un job que levante el stack completo con Docker Compose,
+espere los healthchecks y siembre datos, lo cual es una pieza de
+infraestructura de CI en sí misma; se deja marcado como pendiente explícito
+en vez de fingir que ya corre automático.
+
 ## Roadmap
 
 ```text
@@ -138,8 +163,8 @@ FASE 9   Boletines                                    ✔ completada
 FASE 10  Dashboard                                     ✔ completada
 FASE 11  Landing pública                               ✔ completada
 FASE 12  Eventos + Mensajería básica + Galería         ✔ completada
-FASE 13  Testing exhaustivo (unit/integration/E2E)      ← este commit
-FASE 14  Hardening de seguridad
+FASE 13  Testing exhaustivo (unit/integration/E2E)      ✔ completada
+FASE 14  Hardening de seguridad                         ← este commit
 FASE 15  Docker de producción
 FASE 16  Despliegue en Oracle Cloud
 FASE 17  Monitoring + Backups verificados
