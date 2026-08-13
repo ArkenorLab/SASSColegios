@@ -4,6 +4,10 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+# B008: FastAPI usa `Depends(...)` como valor por defecto a propósito — es el
+# patrón de inyección de dependencias del framework, no el anti-patrón que la
+# regla busca detectar en general.
+ignore = ["B008"]
 
 [tool.black]
 line-length = 100

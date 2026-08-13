@@ -98,9 +98,9 @@ entre entornos. Ver `DEPLOYMENT.md`.
 ```text
 FASE 0   Análisis y arquitectura                    ✔ completada
 FASE 1   Aprobación de decisiones pendientes         ✔ completada (parcial — ver abajo)
-FASE 2   Inicialización del proyecto                 ← este commit
-FASE 3   Base de datos (modelo definitivo, migraciones, seeds)
-FASE 4   Auth/RBAC
+FASE 2   Inicialización del proyecto                 ✔ completada
+FASE 3   Base de datos (modelo definitivo, migraciones, seeds)  ✔ completada
+FASE 4   Auth/RBAC                                    ← este commit
 FASE 5   Estudiantes
 FASE 6   Padres/Acudientes
 FASE 7   Grados/Cursos/Año académico + Matrículas + documentos
