@@ -73,9 +73,9 @@ cuenta comprometida. Se implementa en la Fase 4.
 
 ### Alta de cuentas de padres
 
-Enlace de activación de un solo uso con expiración (el padre define su propia
-contraseña), no contraseña temporal generada por el sistema. Se implementa en
-la Fase 6.
+Enlace de activación de un solo uso con expiración de 48 horas (el padre
+define su propia contraseña), no contraseña temporal generada por el sistema
+— ver `app.services.guardians.request_account_creation`/`activate_account`.
 
 ### Multi-institución
 
@@ -102,8 +102,8 @@ FASE 2   Inicialización del proyecto                 ✔ completada
 FASE 3   Base de datos (modelo definitivo, migraciones, seeds)  ✔ completada
 FASE 4   Auth/RBAC                                    ✔ completada
 FASE 5   Estudiantes                                  ✔ completada
-FASE 6   Padres/Acudientes                             ← este commit
-FASE 7   Grados/Cursos/Año académico + Matrículas + documentos
+FASE 6   Padres/Acudientes                             ✔ completada
+FASE 7   Grados/Cursos/Año académico + Matrículas + documentos  ← este commit
 FASE 8   Mensualidades/Pagos/Cartera + política de mora
 FASE 9   Boletines
 FASE 10  Dashboard
