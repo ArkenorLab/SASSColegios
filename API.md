@@ -107,6 +107,14 @@ hoy, adaptador `FileStorage` listo para Oracle Object Storage en Fase 16):
 | GET | `/api/v1/reports/download/{token}` | Descarga el archivo real. Sin sesión/cookie a propósito — la autorización ya se validó al emitir la URL; el token firmado (HMAC, con expiración) es la única credencial, igual que una URL prefirmada de Object Storage. |
 | GET | `/api/v1/students/{id}/reports` | Historial de boletines del estudiante, todas las versiones. Mismo anti-IDOR que estudiantes. |
 
+Dashboard (`dashboard:read` — solo Director; sección 4 del requerimiento
+reserva el dashboard administrativo completo a ese rol, un padre nunca ve
+indicadores agregados de toda la institución):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/v1/dashboard/summary` | Indicadores en vivo, recalculados en cada request (nunca cacheados/desincronizables): estudiantes por estado y total "activos" (`MATRICULADO`/`ACTIVO`), matrículas por estado del año académico marcado como actual, cartera (saldo total abierto, saldo y cantidad en mora reutilizando la misma política de mora de la Fase 8) e ingresos del mes en curso (pagos activos, excluye anulados). |
+
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
