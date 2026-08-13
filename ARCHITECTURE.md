@@ -103,8 +103,8 @@ FASE 3   Base de datos (modelo definitivo, migraciones, seeds)  ✔ completada
 FASE 4   Auth/RBAC                                    ✔ completada
 FASE 5   Estudiantes                                  ✔ completada
 FASE 6   Padres/Acudientes                             ✔ completada
-FASE 7   Grados/Cursos/Año académico + Matrículas + documentos  ← este commit
-FASE 8   Mensualidades/Pagos/Cartera + política de mora
+FASE 7   Grados/Cursos/Año académico + Matrículas + documentos  ✔ completada
+FASE 8   Mensualidades/Pagos/Cartera + política de mora  ← este commit
 FASE 9   Boletines
 FASE 10  Dashboard
 FASE 11  Landing pública

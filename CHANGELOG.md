@@ -46,6 +46,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   extremo a extremo que amarra las Fases 4/5/6: crear estudiante y
   acudiente → vincularlos → activar cuenta → login → el acudiente ve
   exactamente a su hijo, nada más.
+- Fase 7 — Estructura académica y Matrículas: CRUD de años académicos (con
+  "año actual" único), periodos configurables (no se asume que sean 4 —
+  sección 21), grados y cursos activables/desactivables, tipos de documento
+  requeridos para matrícula. Módulo de Matrículas con máquina de estados
+  (`app.domain.enrollments`) que además sincroniza el estado del estudiante
+  (confirmar `MATRICULADO` avanza al estudiante de `PREINSCRITO`), checklist
+  automático de documentos requeridos al matricular, historial de matrículas
+  por estudiante, y el mismo anti-IDOR de estudiantes aplicado a matrículas.
 
 ### Fixed
 
