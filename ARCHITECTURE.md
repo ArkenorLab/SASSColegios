@@ -100,8 +100,8 @@ FASE 0   Análisis y arquitectura                    ✔ completada
 FASE 1   Aprobación de decisiones pendientes         ✔ completada (parcial — ver abajo)
 FASE 2   Inicialización del proyecto                 ✔ completada
 FASE 3   Base de datos (modelo definitivo, migraciones, seeds)  ✔ completada
-FASE 4   Auth/RBAC                                    ← este commit
-FASE 5   Estudiantes
+FASE 4   Auth/RBAC                                    ✔ completada
+FASE 5   Estudiantes                                  ← este commit
 FASE 6   Padres/Acudientes
 FASE 7   Grados/Cursos/Año académico + Matrículas + documentos
 FASE 8   Mensualidades/Pagos/Cartera + política de mora

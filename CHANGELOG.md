@@ -22,3 +22,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   seed de desarrollo idempotente (`scripts/seed.py`), hashing de contraseñas
   con Argon2 (`app/core/security.py`). CI ahora aplica/revierte migraciones y
   corre el seed contra un Postgres real en cada push.
+- Fase 4 — Auth/RBAC: sesiones opacas en Redis (no JWT) con cookie httpOnly,
+  login/logout/me/change-password/forgot-password/reset-password, bloqueo de
+  cuenta tras intentos fallidos, invalidación de todas las sesiones al
+  cambiar contraseña, auditoría de cada intento de login/logout/cambio de
+  contraseña, y `require_permission()` como dependencia RBAC evaluada contra
+  la base de datos. Adaptador de email de desarrollo (`ConsoleEmailSender`)
+  para probar el flujo de recuperación de contraseña sin proveedor real
+  todavía. 20 tests (unit + integración contra Postgres/Redis reales).

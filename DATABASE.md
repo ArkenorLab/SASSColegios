@@ -45,7 +45,7 @@ docker compose exec backend python -m scripts.seed
 
 Idempotente (se puede correr varias veces sin duplicar filas). Crea:
 institución Happy Face, los 4 roles con sus permisos, un usuario Director
-(`director@happyface.test` / `CambiarAhora123!`), año académico 2026 con 4
+(`director@happyface.internal` / `CambiarAhora123!`), año académico 2026 con 4
 periodos, grados/curso de ejemplo, tipos de documento, un padre y un
 estudiante vinculados, una matrícula, y dos mensualidades (una pagada, una
 pendiente) para poder probar cartera/dashboard sin capturar nada a mano.

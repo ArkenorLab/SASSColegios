@@ -8,15 +8,26 @@ endpoints de auth y de descarga de archivos.
 
 ## Implementado hoy
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/health` | Liveness — el proceso está vivo |
-| GET | `/ready` | Readiness — valida conexión a PostgreSQL y Redis |
+| Método | Ruta | Descripción | Auth |
+|---|---|---|---|
+| GET | `/health` | Liveness — el proceso está vivo | — |
+| GET | `/ready` | Readiness — valida conexión a PostgreSQL y Redis | — |
+| POST | `/api/v1/auth/login` | Login (email+password, `remember_me` opcional). Bloquea la cuenta tras 5 intentos fallidos (15 min). | — |
+| POST | `/api/v1/auth/logout` | Invalida la sesión actual. | Sesión |
+| GET | `/api/v1/auth/me` | Usuario autenticado actual. | Sesión |
+| POST | `/api/v1/auth/change-password` | Cambia la contraseña e invalida **todas** las sesiones del usuario. | Sesión |
+| POST | `/api/v1/auth/forgot-password` | Solicita recuperación de contraseña (mensaje genérico, no revela si el correo existe). | — |
+| POST | `/api/v1/auth/reset-password` | Restablece la contraseña con el token de un solo uso. | — |
+
+Autenticación: cookie `session_id` (httpOnly, `Secure` fuera de desarrollo,
+`SameSite=Lax`) respaldada por una sesión opaca en Redis — nunca JWT en el
+navegador (ver ARCHITECTURE.md). RBAC: `app.core.deps.require_permission(code)`
+evalúa el permiso del rol contra la base de datos en cada request; el primer
+endpoint de negocio que lo consume es Estudiantes (Fase 5).
 
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/auth            login, logout, refresh-session, forgot-password, reset-password, activate-account, me   (Fase 4)
 /api/v1/students         + /students/{id}/guardians                                                              (Fase 5)
 /api/v1/guardians                                                                                                 (Fase 6)
 /api/v1/grades  /courses  /academic-years  /academic-periods                                                     (Fase 7)
@@ -26,7 +37,7 @@ endpoints de auth y de descarga de archivos.
 /api/v1/events                                                                                                    (Fase 12)
 /api/v1/conversations    + /conversations/{id}/messages                                                           (Fase 12)
 /api/v1/albums           + /albums/{id}/media                                                                     (Fase 12)
-/api/v1/users  /roles  /permissions  /audit-logs  /settings                                                       (Fase 4/14)
+/api/v1/users  /roles  /permissions  /audit-logs  /settings                                                       (Fase 14)
 ```
 
 Este archivo se actualiza a medida que cada grupo de endpoints se implementa
