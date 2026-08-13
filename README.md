@@ -34,10 +34,16 @@ cp .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-- Frontend: http://localhost:3000
-- Backend: http://localhost:8000 (`/health`, `/ready`)
-- Vía NGINX: http://localhost (proxya `/api/` al backend y el resto al frontend)
-- Postgres (solo dev, en contenedor): `localhost:5432`
+- Frontend: http://localhost:3001
+- Backend: http://localhost:8001 (`/health`, `/ready`)
+- Vía NGINX: http://localhost:8080 (proxya `/api/` al backend y el resto al frontend)
+- Postgres (solo dev, en contenedor): `localhost:5433`
+
+Estos son los puertos de host por defecto (`DEV_*_PORT` en `.env.example`),
+elegidos para no chocar con los puertos "de siempre" (3000/8000/80/5432) que
+suelen estar ocupados por otros proyectos en una máquina compartida. Los
+puertos internos de los contenedores no cambian; ajustar `DEV_*_PORT` en
+`.env` si estos tampoco están libres.
 
 ## Producción
 

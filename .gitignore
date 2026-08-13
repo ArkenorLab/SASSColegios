@@ -16,6 +16,9 @@ backend/htmlcov/
 backend/.coverage
 
 # Frontend (Node/Next.js)
+# next-env.d.ts se regenera solo (y difiere entre "next dev" y "next build");
+# no vale la pena versionarlo.
+frontend/next-env.d.ts
 frontend/node_modules/
 frontend/.next/
 frontend/out/

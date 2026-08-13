@@ -1,5 +1,9 @@
 # Overrides de desarrollo: hot-reload, puertos expuestos solo a localhost,
 # Postgres local en contenedor y seed data (Fase 3+).
+#
+# Los puertos de host son configurables via .env (DEV_*_PORT) porque esta
+# máquina puede tener otros proyectos corriendo en los puertos "de siempre"
+# (3000, 8000, 80) — nunca asumir que están libres.
 
 services:
   backend:
@@ -10,7 +14,7 @@ services:
       - ./backend/app:/app/app
       - ./backend/tests:/app/tests
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${DEV_BACKEND_PORT:-8001}:8000"
     environment:
       - APP_ENV=development
     depends_on:
@@ -25,7 +29,7 @@ services:
       - /app/node_modules
       - /app/.next
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${DEV_FRONTEND_PORT:-3001}:3000"
 
   postgres:
     image: postgres:16-alpine
@@ -36,13 +40,13 @@ services:
     volumes:
       - happyface_postgres_dev:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DEV_POSTGRES_PORT:-5433}:5432"
     networks:
       - happyface
 
   nginx:
     ports:
-      - "127.0.0.1:80:80"
+      - "127.0.0.1:${DEV_NGINX_PORT:-8080}:80"
 
 volumes:
   happyface_postgres_dev:
