@@ -84,6 +84,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   cálculo) e ingresos del mes en curso. Nuevo permiso `dashboard:read`,
   reservado solo a Director (sección 4 del requerimiento: un padre nunca ve
   indicadores agregados de toda la institución).
+- Fase 11 — Landing pública: landing real (hero, módulos, CTA), página de
+  política de tratamiento de datos (`/privacidad`, borrador de ingeniería
+  pendiente de revisión legal — ver esa página), y el flujo real de
+  autenticación en el navegador: `/login` contra `POST /api/v1/auth/login`,
+  guard de cliente (`lib/useCurrentUser.ts`) que revalida sesión vía
+  `GET /api/v1/auth/me` y redirige a `/login` si no hay sesión válida, y
+  shells mínimos autenticados `/admin`/`/portal` con logout real. Todo
+  probado de extremo a extremo con un navegador real contra el stack
+  completo en Docker (login con contraseña incorrecta → mensaje de error
+  real del backend, login correcto → redirección por rol, sesión persiste
+  al recargar, logout invalida la sesión, acceso directo a `/admin` sin
+  sesión redirige a `/login`).
 
 ### Fixed
 
@@ -110,3 +122,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   año elegido siempre está libre; todos los archivos de test afectados ahora
   lo usan en lugar de generar el año inline. Verificado con dos corridas
   completas consecutivas de la suite (101/101 en ambas).
+- Fase 11: `infra/nginx/nginx.conf` no reenviaba el `Upgrade`/`Connection`
+  de un WebSocket hacia el frontend — invisible mientras la landing era
+  estática, pero al probar el login real (primer componente de cliente
+  interactivo) a través de NGINX, el WebSocket de HMR de `next dev` fallaba
+  con `404` en el handshake y la hidratación de React quedaba a medias:
+  el botón "Ingresar" hacía un submit nativo del navegador (`GET /login?`)
+  en vez de disparar el `fetch` real. Sin este fix era indetectable
+  probando solo con `curl`/`fetch` directo — hacía falta un navegador real.
+  Corrección: `map $http_upgrade $connection_upgrade` + `proxy_http_version
+  1.1`/`proxy_set_header Upgrade/Connection` en el `location /`. Verificado
+  con un navegador real (Playwright) contra el stack completo en Docker.
