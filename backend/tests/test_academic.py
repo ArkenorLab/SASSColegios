@@ -27,7 +27,7 @@ async def test_padre_cannot_create_academic_year(client: AsyncClient) -> None:
 
 async def test_create_academic_year_and_list(client: AsyncClient) -> None:
     await _as_director(client)
-    year = 2000 + secrets.randbelow(30) + 40  # año improbable de colisionar
+    year = 6000 + secrets.randbelow(2000)  # rango amplio: evita colisionar en corridas repetidas
 
     create_response = await client.post(
         "/api/v1/academic-years",

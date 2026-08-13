@@ -7,10 +7,13 @@ from app.core.deps import require_permission
 from app.db.enums import StudentStatus
 from app.db.models import User
 from app.db.session import get_db
+from app.domain.billing import summarize_charge
+from app.repositories import billing as billing_repo
 from app.repositories import enrollments as enrollments_repo
 from app.repositories import guardians as guardians_repo
 from app.repositories import student_guardians as student_guardians_repo
 from app.repositories import students as students_repo
+from app.schemas.billing import TuitionChargePublic
 from app.schemas.enrollment import EnrollmentPublic
 from app.schemas.guardian import GuardianPublic, StudentGuardianLinkCreate, StudentGuardianPublic
 from app.schemas.student import (
@@ -22,6 +25,7 @@ from app.schemas.student import (
     StudentStatusUpdate,
     StudentUpdate,
 )
+from app.services import billing as billing_service
 from app.services import guardians as guardians_service
 from app.services import students as students_service
 from app.services.authorization import user_can_view_student
@@ -278,3 +282,25 @@ async def list_student_enrollments(
 
     enrollments = await enrollments_repo.list_for_student(db, student_id)
     return [EnrollmentPublic.from_model(e) for e in enrollments]
+
+
+@router.get("/{student_id}/charges", response_model=list[TuitionChargePublic])
+async def list_student_charges(
+    student_id: int,
+    user: User = Depends(require_permission("payments:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[TuitionChargePublic]:
+    """Estado de cuenta del estudiante: todas sus mensualidades con saldo y
+
+    estado ya calculados (sección 16/17 del requerimiento).
+    """
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None or not await user_can_view_student(db, user, student):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    grace_days = await billing_service.get_grace_days(db, user.institution_id)
+    charges = await billing_repo.list_for_student(db, student_id)
+    return [
+        TuitionChargePublic.from_model(c, summarize_charge(c, grace_days=grace_days))
+        for c in charges
+    ]
