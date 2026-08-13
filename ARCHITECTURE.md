@@ -50,6 +50,35 @@ Regla dura: la autorización (RBAC, pertenencia de un recurso al usuario
 autenticado) se valida siempre en `services`/`api`, nunca solo en el frontend.
 Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
 
+## Frontend — rutas (desde la Fase 11)
+
+```text
+/              Landing pública (marketing, sin autenticación)
+/privacidad    Política de tratamiento de datos personales (Ley 1581/2012)
+/login         Formulario real contra POST /api/v1/auth/login
+/admin         Shell autenticado para DIRECTOR (placeholder de bienvenida)
+/portal        Shell autenticado para PADRE/DOCENTE/ESTUDIANTE (placeholder)
+```
+
+`lib/api.ts` centraliza el fetch: rutas siempre relativas (`/api/v1/...`),
+`credentials: "include"` en cada request — nunca token en `localStorage`, la
+cookie httpOnly hace todo el trabajo. `lib/useCurrentUser.ts` es el guard de
+cliente: cualquier página protegida llama a `GET /api/v1/auth/me` al montar y
+redirige a `/login` si no hay sesión válida — la misma revalidación contra la
+base de datos en cada request que ya usa el backend (`get_current_user`),
+nunca un valor cacheado en el navegador.
+
+**Nota sobre alcance**: el roadmap original (sección 23, FASE 0) no reserva
+una fase explícita para construir la UI completa de administración
+(CRUD de estudiantes/matrículas/cartera/boletines) ni el portal completo del
+acudiente — solo lista "Landing pública". `/admin` y `/portal` hoy son
+shells mínimos que prueban el flujo de autenticación real (login → sesión →
+guard → logout) contra el backend ya construido en las Fases 3-10; toda esa
+funcionalidad de backend existe y está probada, pero su UI todavía no se ha
+construido. Se recomienda decidir explícitamente en qué fase se aborda esa UI
+(probablemente junto o después de la Fase 12) antes de asumir que el roadmap
+restante cubre "aplicación completa" en el sentido de UI.
+
 ## Stack y justificación
 
 | Capa | Elección | Motivo |
@@ -107,8 +136,8 @@ FASE 7   Grados/Cursos/Año académico + Matrículas + documentos  ✔ completad
 FASE 8   Mensualidades/Pagos/Cartera + política de mora  ✔ completada
 FASE 9   Boletines                                    ✔ completada
 FASE 10  Dashboard                                     ✔ completada
-FASE 11  Landing pública                               ← este commit
-FASE 12  Eventos + Mensajería básica + Galería
+FASE 11  Landing pública                               ✔ completada
+FASE 12  Eventos + Mensajería básica + Galería         ← este commit
 FASE 13  Testing exhaustivo (unit/integration/E2E)
 FASE 14  Hardening de seguridad
 FASE 15  Docker de producción
