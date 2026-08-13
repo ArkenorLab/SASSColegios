@@ -132,12 +132,12 @@ async def seed() -> None:
         await session.flush()
 
         director_user = (
-            await session.execute(select(User).where(User.email == "director@happyface.test"))
+            await session.execute(select(User).where(User.email == "director@happyface.internal"))
         ).scalar_one_or_none()
         if director_user is None:
             director_user = User(
                 institution_id=institution.id,
-                email="director@happyface.test",
+                email="director@happyface.internal",
                 password_hash=hash_password("CambiarAhora123!"),
                 role_id=roles_by_name["DIRECTOR"].id,
                 status=UserStatus.ACTIVO,
@@ -248,7 +248,7 @@ async def seed() -> None:
                 doc_type="CC",
                 doc_number="1000111222",
                 phone="+57 300 1234567",
-                email="carlos.perez@example.test",
+                email="carlos.perez@example.internal",
             )
             session.add(guardian)
             await session.flush()
@@ -335,7 +335,7 @@ async def seed() -> None:
         await session.commit()
         print("Seed completado.")
         print(f"  Institución: {institution.name}")
-        print("  Director: director@happyface.test / CambiarAhora123!")
+        print("  Director: director@happyface.internal / CambiarAhora123!")
 
 
 if __name__ == "__main__":

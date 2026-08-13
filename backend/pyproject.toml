@@ -20,3 +20,10 @@ disallow_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+# El engine async de SQLAlchemy (app/db/session.py) es un singleton creado
+# una sola vez al importar la app: sus conexiones quedan atadas al event loop
+# donde se crearon. Con el default de pytest-asyncio (loop por test), la
+# segunda prueba que toca la DB revienta con "attached to a different loop".
+# Un loop de sesión evita eso.
+asyncio_default_fixture_loop_scope = "session"
