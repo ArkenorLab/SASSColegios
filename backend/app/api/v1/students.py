@@ -7,9 +7,11 @@ from app.core.deps import require_permission
 from app.db.enums import StudentStatus
 from app.db.models import User
 from app.db.session import get_db
+from app.repositories import enrollments as enrollments_repo
 from app.repositories import guardians as guardians_repo
 from app.repositories import student_guardians as student_guardians_repo
 from app.repositories import students as students_repo
+from app.schemas.enrollment import EnrollmentPublic
 from app.schemas.guardian import GuardianPublic, StudentGuardianLinkCreate, StudentGuardianPublic
 from app.schemas.student import (
     PageMeta,
@@ -258,3 +260,21 @@ async def unlink_guardian_from_student(
     await guardians_service.unlink_student_guardian(
         db, link=link, actor=user, ip_address=_client_ip(request)
     )
+
+
+@router.get("/{student_id}/enrollments", response_model=list[EnrollmentPublic])
+async def list_student_enrollments(
+    student_id: int,
+    user: User = Depends(require_permission("enrollments:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[EnrollmentPublic]:
+    """Historial de matrículas del estudiante (sección 13: 2026→Jardín,
+
+    2027→Transición, ...) — un registro por año académico.
+    """
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None or not await user_can_view_student(db, user, student):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    enrollments = await enrollments_repo.list_for_student(db, student_id)
+    return [EnrollmentPublic.from_model(e) for e in enrollments]

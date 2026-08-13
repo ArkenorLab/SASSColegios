@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Permission, RolePermission, Student, StudentGuardian, User
+from app.db.models import Enrollment, Permission, RolePermission, Student, StudentGuardian, User
 from app.repositories import guardians as guardians_repo
 
 
@@ -47,3 +47,14 @@ async def user_can_view_student(db: AsyncSession, user: User, student: Student) 
         StudentGuardian.student_id == student.id, StudentGuardian.guardian_id == guardian.id
     )
     return (await db.execute(stmt)).first() is not None
+
+
+async def user_can_view_enrollment(db: AsyncSession, user: User, enrollment: Enrollment) -> bool:
+    """Misma primitiva anti-IDOR aplicada a una matrícula: se resuelve
+
+    siempre a través del estudiante dueño de la matrícula.
+    """
+    student = await db.get(Student, enrollment.student_id)
+    if student is None:
+        return False
+    return await user_can_view_student(db, user, student)

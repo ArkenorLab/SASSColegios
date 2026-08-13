@@ -58,3 +58,4 @@ class EnrollmentDocument(Base, TimestampMixin):
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     enrollment: Mapped[Enrollment] = relationship(back_populates="documents")
+    document_type: Mapped[DocumentType] = relationship()
