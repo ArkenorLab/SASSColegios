@@ -22,6 +22,13 @@ async def get_academic_year(
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+async def get_current_academic_year(db: AsyncSession, institution_id: int) -> AcademicYear | None:
+    stmt = select(AcademicYear).where(
+        AcademicYear.institution_id == institution_id, AcademicYear.is_current.is_(True)
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
 async def get_academic_year_by_year(
     db: AsyncSession, institution_id: int, year: int
 ) -> AcademicYear | None:
