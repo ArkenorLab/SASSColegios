@@ -162,6 +162,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   seguridad): el grupo de endpoints de administración de usuarios/roles/
   auditoría nunca tuvo una fase asignada tras la planeación inicial —
   ver la nota en API.md.
+- Fase 15 — Docker de producción: `HEALTHCHECK`/`healthcheck:` reales en
+  los cinco servicios (`backend` vía `/health` con `urllib` de la stdlib,
+  `frontend` vía `wget --spider`, `redis` vía `redis-cli ping`, `nginx` vía
+  `curl -f /health`, `postgres` en desarrollo vía `pg_isready`) — `backend`
+  ahora depende de que Redis (y Postgres, en desarrollo) reporten sanos, no
+  solo "iniciados" (`depends_on: condition: service_healthy`, en forma
+  larga explícita en ambos overrides para que el merge de Compose no lo
+  pierda silenciosamente). `frontend/Dockerfile` cambia `npm install` por
+  `npm ci` en la etapa `deps` para una imagen reproducible (instala
+  exactamente lo que dice `package-lock.json`, nunca resuelve versiones
+  por su cuenta). Verificado con un rebuild completo del stack: los cinco
+  contenedores reportan `healthy`, y backend/E2E pasan sin fallos contra
+  el stack reconstruido.
 
 ### Fixed
 

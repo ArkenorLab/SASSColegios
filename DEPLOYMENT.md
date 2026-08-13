@@ -39,6 +39,20 @@ decisión, el pipeline de CI construye las imágenes Docker para
 `linux/amd64` y `linux/arm64` (`docker buildx`, ver `.github/workflows/ci.yml`)
 — el mismo build sirve para cualquiera de los dos shapes.
 
+## Healthchecks (Fase 15)
+
+Todos los servicios (`backend`, `frontend`, `redis`, `nginx`, y `postgres` en
+desarrollo) tienen `HEALTHCHECK`/`healthcheck:` propios — `backend` arranca
+solo después de que Redis (y Postgres, en desarrollo) reporten sanos, no
+solo "iniciados". Verificar el estado real de cada contenedor:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+```
+
+Esto es a nivel de contenedor Docker (local al host) — el monitoreo externo
+(alertas si el sitio cae, dashboard de uptime) sigue siendo la Fase 17.
+
 ## Comandos
 
 ```bash
@@ -58,5 +72,6 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml down
 - Estructura de dominio `www.dominio.com` / `app.dominio.com` (Fase 16, según
   nombre real del dominio).
 - Backups automáticos de PostgreSQL y verificación de restauración (Fase 17).
-- Health checks externos / monitoreo (Fase 17).
+- Monitoreo externo / alertas de caída (Fase 17) — distinto de los
+  healthchecks de contenedor ya implementados en la Fase 15.
 - Migraciones Alembic ejecutándose como parte del deploy (Fase 3 en adelante).
