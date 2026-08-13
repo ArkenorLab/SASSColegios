@@ -166,8 +166,21 @@ alcance:
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/users  /roles  /permissions  /audit-logs  /settings                                                       (Fase 14)
+/api/v1/users  /roles  /permissions  /audit-logs  /settings                                                       (sin fase asignada — ver nota)
 ```
 
 Este archivo se actualiza a medida que cada grupo de endpoints se implementa
 realmente — no adelantar aquí contratos que todavía no existen en el código.
+
+**Nota (detectado en la Fase 14)**: este grupo estaba etiquetado como "Fase
+14" desde la planeación original de FASE 0, pero el roadmap real de
+ARCHITECTURE.md define la Fase 14 como hardening de seguridad (una revisión,
+no una fase de features nuevas) — las dos planeaciones nunca se
+reconciliaron. Hoy no existe ningún endpoint para que un Director gestione
+otras cuentas (crear un segundo Director/Docente, revisar el log de
+auditoría, editar configuración institucional más allá de lo que ya cubre
+`app.repositories.settings`) salvo `scripts/seed.py`. Es un hueco operativo
+real, no solo documental — se deja explícitamente sin fase asignada en vez
+de fingir que ya tiene un lugar en el roadmap; hay que decidir en qué fase
+se construye antes de asumir que el roadmap restante (15-17) cierra el
+proyecto.

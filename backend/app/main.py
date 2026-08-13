@@ -11,7 +11,21 @@ def create_app() -> FastAPI:
     configure_logging()
     settings = get_settings()
 
-    app = FastAPI(title="Happy Face API", version="0.1.0")
+    # Swagger UI/ReDoc/el esquema OpenAPI crudo son utilísimos en desarrollo,
+    # pero en producción son reconocimiento gratis para quien ataque la API
+    # (lista completa de endpoints, schemas de request/response) sin
+    # aportar nada a un usuario real de la app — no hay UI pública que los
+    # consuma. Deshabilitados fuera de desarrollo (Fase 14 — hardening).
+    docs_url = "/docs" if settings.is_development else None
+    redoc_url = "/redoc" if settings.is_development else None
+    openapi_url = "/openapi.json" if settings.is_development else None
+    app = FastAPI(
+        title="Happy Face API",
+        version="0.1.0",
+        docs_url=docs_url,
+        redoc_url=redoc_url,
+        openapi_url=openapi_url,
+    )
 
     app.add_middleware(
         CORSMiddleware,
