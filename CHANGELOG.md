@@ -147,6 +147,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     workflow de CI todavía (requiere su propio job con Docker Compose) —
     marcado como pendiente explícito, no como hecho.
   - 146/146 tests de backend pasando (dos corridas consecutivas).
+- Fase 14 — Hardening de seguridad: auditoría completa contra la tabla de
+  amenazas de SECURITY.md (contra el código real, no contra lo que la
+  documentación decía). Cuatro huecos reales encontrados y corregidos —
+  ver el detalle en SECURITY.md, sección "Hallazgos de la Fase 14":
+  Content-Security-Policy real en NGINX (no existía pese a que la tabla de
+  amenazas la daba por hecha desde la Fase 0), rate limiting extendido de
+  solo `/auth/login` a los cuatro endpoints de autenticación
+  (`/forgot-password`/`/reset-password`/`/activate-account` también),
+  `SECRET_KEY` ya no puede quedarse en su valor por defecto público fuera
+  de desarrollo (`get_settings()` falla al arrancar en vez de operar con
+  un hueco silencioso), y Swagger/ReDoc/`openapi.json` deshabilitados
+  fuera de desarrollo. Documentado además un hueco operativo real (no de
+  seguridad): el grupo de endpoints de administración de usuarios/roles/
+  auditoría nunca tuvo una fase asignada tras la planeación inicial —
+  ver la nota en API.md.
 
 ### Fixed
 

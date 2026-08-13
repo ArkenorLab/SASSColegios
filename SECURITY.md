@@ -57,7 +57,26 @@ de producción real.
 - **Implementado (Fase 5)**: IDOR/BOLA concreto en `/students/{id}` — ver
   `app.services.authorization.user_can_view_student`. Un acudiente sin
   vínculo recibe `404` (no `403`, para no confirmar que el recurso existe).
-- **Pendiente**: file upload/Object Storage llega en la Fase 9.
+  El mismo principio se extendió en fases posteriores a matrículas,
+  mensualidades, boletines, eventos, mensajería y galería — ver
+  `app.services.authorization` completo.
+- **Implementado (Fase 9)**: file upload — nombres de archivo generados por
+  el sistema (nunca el original del usuario), validación de contenido real
+  por magic bytes (nunca solo extensión/MIME declarado), tamaño máximo,
+  storage fuera del contenedor (volumen Docker dedicado hoy, adaptador
+  listo para Oracle Object Storage en la Fase 16). Descarga vía URL firmada
+  de corta duración, nunca un path público directo.
+- **Implementado (Fase 14)**: CSP real en NGINX (antes la tabla de arriba
+  la daba por hecha y no existía — ver el hallazgo más abajo), rate
+  limiting extendido a todos los endpoints de autenticación (no solo
+  login), `SECRET_KEY` no puede quedarse en su valor por defecto fuera de
+  desarrollo (falla al arrancar en vez de operar con un hueco silencioso),
+  documentación de la API (Swagger/ReDoc) deshabilitada fuera de
+  desarrollo.
+- **Pendiente, sin fase asignada**: gestión de usuarios/roles/permisos,
+  visor de auditoría y configuración institucional vía API (hoy solo
+  existen por `scripts/seed.py` y acceso directo a la base) — ver la nota
+  en API.md, sección "Grupos de endpoints planeados".
 
 ### Incidente detectado en la Fase 5 (corregido antes de mergear)
 
@@ -73,7 +92,48 @@ decisión ahora se toma por `user.role.name`, y solo dentro de la rama PADRE
 se resuelve el `Guardian` — si no existe, el resultado es "sin acceso", no
 "acceso total". Ver el commit de la Fase 5 para el diff completo.
 
-## Reglas operativas
+### Hallazgos de la Fase 14 (auditoría completa contra la tabla de amenazas)
+
+Se revisó cada fila de la tabla de amenazas contra el código real (no solo
+contra lo que la documentación decía) y se corrigieron cuatro huecos reales:
+
+1. **CSP inexistente**: la tabla de amenazas decía "CSP vía headers de
+   NGINX" desde la Fase 0, pero `infra/nginx/nginx.conf` nunca tuvo esa
+   directiva — un caso de documentación aspiracional nunca implementada.
+   Agregada (`default-src 'self'` + explícitamente sin orígenes externos
+   para scripts/estilos/imágenes/fuentes, salvo `'unsafe-inline'` como
+   concesión pragmática para el script de hidratación de Next.js — ver el
+   comentario en `nginx.conf` sobre por qué no vale la pena una CSP basada
+   en nonces todavía).
+2. **Rate limiting incompleto**: solo `/api/v1/auth/login` tenía
+   `limit_req` en NGINX. `/forgot-password` quedaba abierto a spam/
+   enumeración por timing sin ninguna fricción; `/reset-password` y
+   `/activate-account` sin protección adicional frente a fuerza bruta
+   (aunque el token en sí, firmado con HMAC, es inviable de adivinar).
+   Extendido el mismo `limit_req zone=auth_zone` a los cuatro endpoints.
+3. **`SECRET_KEY` sin red de seguridad**: `Settings.secret_key` tenía un
+   valor por defecto público (`"change-me-in-env"`, literal en el código
+   fuente) y nada impedía arrancar en producción sin sobreescribirlo. Ese
+   valor firma los tokens de reseteo de contraseña, activación de cuenta y
+   descarga de boletines/fotos — con el default conocido, cualquiera podría
+   forjar un token válido para tomar cualquier cuenta o descargar cualquier
+   archivo. `get_settings()` ahora falla al arrancar (`RuntimeError`) si
+   `APP_ENV` no es `development` y `SECRET_KEY` sigue en su default.
+4. **Documentación de la API expuesta en producción**: Swagger UI/ReDoc/
+   `openapi.json` quedaban siempre habilitados — reconocimiento gratis
+   (lista completa de endpoints y schemas) para quien ataque la API real,
+   sin aportar nada a un usuario real (no hay UI pública que los consuma).
+   Deshabilitados fuera de desarrollo en `app.main.create_app`.
+
+También se encontró (documentado en API.md) que el grupo de endpoints de
+administración (`/users /roles /permissions /audit-logs /settings`) nunca
+tuvo una fase real asignada tras la planeación inicial de FASE 0 — hoy no
+hay forma de gestionar cuentas/roles ni consultar auditoría salvo por
+`scripts/seed.py` o acceso directo a la base. No es una vulnerabilidad en
+sí, pero es una limitación operativa real que conviene resolver antes de
+un despliegue con más de una cuenta DIRECTOR.
+
+### Incidente detectado en la Fase 5 (corregido antes de mergear)
 
 - Nunca contraseñas en texto plano: hashing con salt (Argon2) — ver arriba.
 - Nunca `.env` ni secretos reales en Git — solo `.env.example` con placeholders.
