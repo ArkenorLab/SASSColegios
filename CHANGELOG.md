@@ -35,6 +35,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   paginada (nombre/documento/estado/rango de edad), edad calculada
   automáticamente. Primera implementación real de la protección anti-IDOR/
   BOLA (`user_can_view_student`): un acudiente solo ve a sus propios hijos.
+- Fase 6 — Padres/Acudientes: CRUD de acudientes (con búsqueda por documento
+  antes de duplicar), vínculo N:N estudiante↔acudiente
+  (`relationship_type`/`is_primary_contact`/`financial_responsible`/
+  `can_pickup`), y el flujo completo de alta de cuenta por enlace de
+  activación de un solo uso (48h) — el acudiente define su propia
+  contraseña, nunca una temporal generada por el sistema. Permisos nuevos
+  `guardians:read_self`/`guardians:write_self` para que un acudiente
+  consulte/edite su propio perfil sin poder ver el de otros. Test de
+  extremo a extremo que amarra las Fases 4/5/6: crear estudiante y
+  acudiente → vincularlos → activar cuenta → login → el acudiente ve
+  exactamente a su hijo, nada más.
 
 ### Fixed
 

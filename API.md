@@ -18,6 +18,7 @@ endpoints de auth y de descarga de archivos.
 | POST | `/api/v1/auth/change-password` | Cambia la contraseña e invalida **todas** las sesiones del usuario. | Sesión |
 | POST | `/api/v1/auth/forgot-password` | Solicita recuperación de contraseña (mensaje genérico, no revela si el correo existe). | — |
 | POST | `/api/v1/auth/reset-password` | Restablece la contraseña con el token de un solo uso. | — |
+| POST | `/api/v1/auth/activate-account` | El acudiente define su propia contraseña con el enlace de activación (nunca una contraseña temporal). | — |
 
 Autenticación: cookie `session_id` (httpOnly, `Secure` fuera de desarrollo,
 `SameSite=Lax`) respaldada por una sesión opaca en Redis — nunca JWT en el
@@ -38,11 +39,22 @@ evalúa el permiso del rol contra la base de datos en cada request.
 `user_can_view_student`/el filtro de `guardian_id` en
 `app.services.authorization` — nunca el permiso por sí solo.
 
+| Método | Ruta | Descripción | Permiso |
+|---|---|---|---|
+| POST | `/api/v1/guardians` | Crear acudiente (busca por documento antes de duplicar — `409` si ya existe). | `guardians:write` |
+| GET | `/api/v1/guardians` | Buscar/listar, paginado. Filtro `q` (nombre/documento). | `guardians:read` |
+| GET | `/api/v1/guardians/{id}` | Detalle. | `guardians:read` |
+| PATCH | `/api/v1/guardians/{id}` | Editar datos. | `guardians:write` |
+| POST | `/api/v1/guardians/{id}/create-account` | Envía el enlace de activación (correo de desarrollo por ahora — ver Fase 12). `400` si ya tiene cuenta o no tiene correo. | `guardians:write` |
+| GET | `/api/v1/guardians/me` | El propio perfil del acudiente autenticado. | `guardians:read_self` |
+| PATCH | `/api/v1/guardians/me` | Editar el propio perfil. | `guardians:write_self` |
+| GET | `/api/v1/students/{id}/guardians` | Acudientes vinculados a un estudiante (con su `relationship_type`/`is_primary_contact`/etc). | `students:read` (+ anti-IDOR) |
+| POST | `/api/v1/students/{id}/guardians` | Vincular un acudiente existente a un estudiante. `409` si ya estaba vinculado. | `guardians:write` |
+| DELETE | `/api/v1/students/{id}/guardians/{guardian_id}` | Desvincular. | `guardians:write` |
+
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/students/{id}/guardians                                                                                  (Fase 6)
-/api/v1/guardians                                                                                                 (Fase 6)
 /api/v1/grades  /courses  /academic-years  /academic-periods                                                     (Fase 7)
 /api/v1/enrollments      + /enrollments/{id}/documents                                                            (Fase 7)
 /api/v1/charges          (mensualidades) + /charges/{id}/payments + /charges/{id}/discounts                       (Fase 8)
