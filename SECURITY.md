@@ -47,10 +47,20 @@ Implicaciones de diseño:
 autorización de tratamiento de datos debe validarse con asesoría legal antes
 de producción real.
 
+## Estado de las mitigaciones de la tabla anterior
+
+- **Implementado (Fase 4)**: hashing de contraseñas (Argon2), sesiones
+  opacas en Redis + cookie `httpOnly`/`Secure`/`SameSite`, invalidación de
+  sesión en logout y en cambio/reseteo de contraseña, bloqueo de cuenta tras
+  intentos fallidos, RBAC (`app.core.deps.require_permission`) evaluado en
+  cada request, auditoría de login/logout/cambio de contraseña.
+- **Pendiente**: la fila de IDOR/BOLA se vuelve concreta recién en la Fase 5
+  (Estudiantes) — es el primer recurso protegido cuya pertenencia real hay
+  que validar; file upload/Object Storage llega en la Fase 9.
+
 ## Reglas operativas
 
-- Nunca contraseñas en texto plano: hashing con salt (Argon2/bcrypt), a
-  implementar en la Fase 4.
+- Nunca contraseñas en texto plano: hashing con salt (Argon2) — ver arriba.
 - Nunca `.env` ni secretos reales en Git — solo `.env.example` con placeholders.
 - Nunca datos reales de niños en desarrollo, CI, issues, PRs, capturas o logs
   (usar siempre seed data ficticio).

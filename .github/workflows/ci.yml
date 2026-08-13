@@ -43,15 +43,16 @@ jobs:
       - run: ruff check .
       - run: black --check .
       - run: mypy app
-      - run: pytest
       - name: Aplicar migraciones contra Postgres real
         run: alembic upgrade head
       - name: Downgrade completo (valida que el rollback también funciona)
         run: alembic downgrade base
       - name: Volver a aplicar migraciones
         run: alembic upgrade head
-      - name: Seed de datos ficticios (smoke test de extremo a extremo)
+      - name: Seed de datos ficticios (roles/permisos que los tests de auth necesitan)
         run: python -m scripts.seed
+      - name: Tests (unit + integration contra Postgres/Redis reales)
+        run: pytest
 
   frontend:
     runs-on: ubuntu-latest
