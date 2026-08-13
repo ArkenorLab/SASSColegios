@@ -1,0 +1,45 @@
+# Configuración base, compartida por dev y prod.
+# Uso:
+#   Desarrollo: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#   Producción: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  backend:
+    build:
+      context: ./backend
+      target: runner
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    networks:
+      - happyface
+
+  frontend:
+    build:
+      context: ./frontend
+      target: runner
+    env_file:
+      - .env
+    networks:
+      - happyface
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    networks:
+      - happyface
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - backend
+      - frontend
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - happyface
+
+networks:
+  happyface:
+    driver: bridge
