@@ -21,23 +21,34 @@ export class ApiError extends Error {
  * httpOnly siempre viaja same-origin — nunca hay que configurar CORS.
  */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const isFormData = init?.body instanceof FormData;
   const response = await fetch(path, {
     ...init,
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
+    headers: isFormData
+      ? init?.headers
+      : {
+          "Content-Type": "application/json",
+          ...init?.headers,
+        },
   });
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    // FastAPI serializa HTTPException como {"detail": "..."} por defecto —
-    // no hay un exception handler propio que lo estandarice a otra forma
-    // (ver API.md), así que este es el campo real, no "message".
-    const message =
-      (body && typeof body === "object" && "detail" in body && String(body.detail)) ||
-      "Ocurrió un error inesperado.";
+    // FastAPI serializa HTTPException como {"detail": "..."} por defecto; en
+    // errores de validación (422) "detail" es una LISTA de objetos, no un
+    // string — hay que distinguir los dos casos explícitamente.
+    let message = "Ocurrió un error inesperado.";
+    if (body && typeof body === "object" && "detail" in body) {
+      const detail = (body as { detail: unknown }).detail;
+      if (typeof detail === "string") {
+        message = detail;
+      } else if (Array.isArray(detail)) {
+        message = detail
+          .map((e) => (e && typeof e === "object" && "msg" in e ? String(e.msg) : String(e)))
+          .join(" — ");
+      }
+    }
     throw new ApiError(message, response.status);
   }
 
@@ -46,6 +57,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   return (await response.json()) as T;
 }
+
+function qs(params: Record<string, string | number | boolean | undefined | null>): string {
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "");
+  if (entries.length === 0) return "";
+  return "?" + entries.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&");
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
 
 export function login(email: string, password: string, rememberMe: boolean) {
   return request<CurrentUser>("/api/v1/auth/login", {
@@ -68,4 +89,731 @@ export function fetchCurrentUser() {
  */
 export function landingPathForRole(role: string): string {
   return role === "DIRECTOR" ? "/admin" : "/portal";
+}
+
+// ---------------------------------------------------------------------------
+// Estudiantes
+// ---------------------------------------------------------------------------
+
+export type StudentStatus = "PREINSCRITO" | "MATRICULADO" | "ACTIVO" | "SUSPENDIDO" | "RETIRADO" | "GRADUADO";
+
+export type StudentListItem = {
+  id: number;
+  first_name: string;
+  last_name: string;
+  doc_number: string | null;
+  age: number;
+  status: StudentStatus;
+};
+
+export type StudentPublic = StudentListItem & {
+  doc_type: string | null;
+  birth_date: string;
+  sex: string;
+  address: string | null;
+  city: string | null;
+  medical_info: string | null;
+  allergies: string | null;
+  eps: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+};
+
+export type PageMeta = { page: number; page_size: number; total: number; pages: number };
+
+export type StudentCreate = {
+  first_name: string;
+  last_name: string;
+  doc_type?: string | null;
+  doc_number?: string | null;
+  birth_date: string;
+  sex: string;
+  address?: string | null;
+  city?: string | null;
+  medical_info?: string | null;
+  allergies?: string | null;
+  eps?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+};
+
+export type StudentUpdate = Partial<Omit<StudentCreate, "birth_date" | "sex">>;
+
+export function listStudents(params: {
+  q?: string;
+  status?: StudentStatus;
+  min_age?: number;
+  max_age?: number;
+  page?: number;
+  page_size?: number;
+}) {
+  return request<{ items: StudentListItem[]; meta: PageMeta }>(
+    `/api/v1/students${qs(params)}`,
+  );
+}
+
+export function getStudent(id: number) {
+  return request<StudentPublic>(`/api/v1/students/${id}`);
+}
+
+export function createStudent(payload: StudentCreate) {
+  return request<StudentPublic>("/api/v1/students", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateStudent(id: number, payload: StudentUpdate) {
+  return request<StudentPublic>(`/api/v1/students/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function changeStudentStatus(id: number, status: StudentStatus) {
+  return request<StudentPublic>(`/api/v1/students/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function deleteStudent(id: number) {
+  return request<void>(`/api/v1/students/${id}`, { method: "DELETE" });
+}
+
+export function listStudentGuardians(studentId: number) {
+  return request<StudentGuardianPublic[]>(`/api/v1/students/${studentId}/guardians`);
+}
+
+export function linkGuardianToStudent(
+  studentId: number,
+  payload: {
+    guardian_id: number;
+    relationship_type: GuardianRelationshipType;
+    is_primary_contact?: boolean;
+    financial_responsible?: boolean;
+    can_pickup?: boolean;
+  },
+) {
+  return request<StudentGuardianPublic>(`/api/v1/students/${studentId}/guardians`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function unlinkGuardianFromStudent(studentId: number, guardianId: number) {
+  return request<void>(`/api/v1/students/${studentId}/guardians/${guardianId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listStudentEnrollments(studentId: number) {
+  return request<EnrollmentPublic[]>(`/api/v1/students/${studentId}/enrollments`);
+}
+
+export function listStudentCharges(studentId: number) {
+  return request<TuitionChargePublic[]>(`/api/v1/students/${studentId}/charges`);
+}
+
+export function listStudentReports(studentId: number) {
+  return request<ReportPublic[]>(`/api/v1/students/${studentId}/reports`);
+}
+
+// ---------------------------------------------------------------------------
+// Acudientes
+// ---------------------------------------------------------------------------
+
+export type GuardianRelationshipType = "PADRE" | "MADRE" | "ACUDIENTE" | "OTRO";
+
+export type GuardianPublic = {
+  id: number;
+  first_name: string;
+  last_name: string;
+  doc_type: string;
+  doc_number: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  has_account: boolean;
+};
+
+export type StudentGuardianPublic = {
+  guardian: GuardianPublic;
+  relationship_type: GuardianRelationshipType;
+  is_primary_contact: boolean;
+  financial_responsible: boolean;
+  can_pickup: boolean;
+};
+
+export type GuardianCreate = {
+  first_name: string;
+  last_name: string;
+  doc_type: string;
+  doc_number: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+};
+
+export function listGuardians(params: { q?: string; page?: number; page_size?: number } = {}) {
+  return request<{ items: GuardianPublic[]; meta: PageMeta }>(`/api/v1/guardians${qs(params)}`);
+}
+
+export function getGuardian(id: number) {
+  return request<GuardianPublic>(`/api/v1/guardians/${id}`);
+}
+
+export function createGuardian(payload: GuardianCreate) {
+  return request<GuardianPublic>("/api/v1/guardians", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateGuardian(id: number, payload: Partial<GuardianCreate>) {
+  return request<GuardianPublic>(`/api/v1/guardians/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createGuardianAccount(id: number) {
+  return request<{ message: string }>(`/api/v1/guardians/${id}/create-account`, {
+    method: "POST",
+  });
+}
+
+export function getMyGuardianProfile() {
+  return request<GuardianPublic>("/api/v1/guardians/me");
+}
+
+// ---------------------------------------------------------------------------
+// Académico: años, periodos, grados, cursos, tipos de documento
+// ---------------------------------------------------------------------------
+
+export type AcademicYearPublic = {
+  id: number;
+  year: number;
+  start_date: string;
+  end_date: string;
+  is_current: boolean;
+};
+
+export type AcademicPeriodPublic = {
+  id: number;
+  name: string;
+  order: number;
+  start_date: string;
+  end_date: string;
+};
+
+export type GradePublic = { id: number; name: string; order: number; active: boolean };
+
+export type CoursePublic = {
+  id: number;
+  grade_id: number;
+  academic_year_id: number;
+  name: string;
+  capacity: number | null;
+  active: boolean;
+};
+
+export type DocumentRequirement = "OBLIGATORIO" | "OPCIONAL";
+
+export type DocumentTypePublic = {
+  id: number;
+  name: string;
+  requirement: DocumentRequirement;
+  active: boolean;
+};
+
+export function listAcademicYears() {
+  return request<AcademicYearPublic[]>("/api/v1/academic-years");
+}
+
+export function createAcademicYear(payload: {
+  year: number;
+  start_date: string;
+  end_date: string;
+  is_current?: boolean;
+}) {
+  return request<AcademicYearPublic>("/api/v1/academic-years", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function setCurrentAcademicYear(id: number) {
+  return request<AcademicYearPublic>(`/api/v1/academic-years/${id}/set-current`, {
+    method: "POST",
+  });
+}
+
+export function listAcademicPeriods(yearId: number) {
+  return request<AcademicPeriodPublic[]>(`/api/v1/academic-years/${yearId}/periods`);
+}
+
+export function createAcademicPeriod(
+  yearId: number,
+  payload: { name: string; order: number; start_date: string; end_date: string },
+) {
+  return request<AcademicPeriodPublic>(`/api/v1/academic-years/${yearId}/periods`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listGrades() {
+  return request<GradePublic[]>("/api/v1/grades");
+}
+
+export function createGrade(payload: { name: string; order: number }) {
+  return request<GradePublic>("/api/v1/grades", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateGrade(id: number, payload: { name?: string; order?: number; active?: boolean }) {
+  return request<GradePublic>(`/api/v1/grades/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listCourses(params: { academic_year_id?: number; grade_id?: number } = {}) {
+  return request<CoursePublic[]>(`/api/v1/courses${qs(params)}`);
+}
+
+export function createCourse(payload: {
+  grade_id: number;
+  academic_year_id: number;
+  name: string;
+  capacity?: number | null;
+}) {
+  return request<CoursePublic>("/api/v1/courses", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCourse(
+  id: number,
+  payload: { name?: string; capacity?: number | null; active?: boolean },
+) {
+  return request<CoursePublic>(`/api/v1/courses/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listDocumentTypes() {
+  return request<DocumentTypePublic[]>("/api/v1/document-types");
+}
+
+export function createDocumentType(payload: { name: string; requirement?: DocumentRequirement }) {
+  return request<DocumentTypePublic>("/api/v1/document-types", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDocumentType(
+  id: number,
+  payload: { name?: string; requirement?: DocumentRequirement; active?: boolean },
+) {
+  return request<DocumentTypePublic>(`/api/v1/document-types/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Matrículas
+// ---------------------------------------------------------------------------
+
+export type EnrollmentStatus = "PRE_MATRICULA" | "PENDIENTE" | "MATRICULADO" | "CANCELADO" | "RETIRADO";
+
+export type EnrollmentPublic = {
+  id: number;
+  student_id: number;
+  academic_year_id: number;
+  course_id: number;
+  status: EnrollmentStatus;
+  enrolled_at: string | null;
+  withdrawn_at: string | null;
+  withdrawal_reason: string | null;
+};
+
+export type EnrollmentDocumentStatus = "PENDIENTE" | "SUBIDO" | "APROBADO" | "RECHAZADO";
+
+export type EnrollmentDocumentPublic = {
+  document_type: DocumentTypePublic;
+  status: EnrollmentDocumentStatus;
+  uploaded_at: string | null;
+};
+
+export function listEnrollments(params: {
+  academic_year_id?: number;
+  course_id?: number;
+  status?: EnrollmentStatus;
+  page?: number;
+  page_size?: number;
+}) {
+  return request<{ items: EnrollmentPublic[]; meta: PageMeta }>(
+    `/api/v1/enrollments${qs(params)}`,
+  );
+}
+
+export function getEnrollment(id: number) {
+  return request<EnrollmentPublic>(`/api/v1/enrollments/${id}`);
+}
+
+export function createEnrollment(payload: {
+  student_id: number;
+  academic_year_id: number;
+  course_id: number;
+  enrolled_by_guardian_id?: number | null;
+}) {
+  return request<EnrollmentPublic>("/api/v1/enrollments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function changeEnrollmentStatus(id: number, status: EnrollmentStatus) {
+  return request<EnrollmentPublic>(`/api/v1/enrollments/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function listEnrollmentDocuments(id: number) {
+  return request<EnrollmentDocumentPublic[]>(`/api/v1/enrollments/${id}/documents`);
+}
+
+export function updateEnrollmentDocumentStatus(
+  enrollmentId: number,
+  documentTypeId: number,
+  status: EnrollmentDocumentStatus,
+) {
+  return request<EnrollmentDocumentPublic>(
+    `/api/v1/enrollments/${enrollmentId}/documents/${documentTypeId}/status`,
+    { method: "POST", body: JSON.stringify({ status }) },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mensualidades / Pagos / Cartera
+// ---------------------------------------------------------------------------
+
+export type PaymentConceptType = "MATRICULA" | "MENSUALIDAD" | "OTRO";
+export type TuitionChargeStatus = "PENDIENTE" | "PAGADA" | "VENCIDA" | "PARCIAL" | "ANULADA";
+export type PaymentStatus = "ACTIVO" | "ANULADO";
+export type AdjustmentType = "DESCUENTO" | "RECARGO";
+
+export type PaymentConceptPublic = {
+  id: number;
+  name: string;
+  concept_type: PaymentConceptType;
+  active: boolean;
+};
+
+export type PaymentPublic = {
+  id: number;
+  amount: string;
+  method: string;
+  paid_at: string;
+  receipt_number: string;
+  status: PaymentStatus;
+  void_reason: string | null;
+};
+
+export type AdjustmentPublic = {
+  id: number;
+  adjustment_type: AdjustmentType;
+  amount: string | null;
+  percentage: string | null;
+  reason: string;
+};
+
+export type TuitionChargePublic = {
+  id: number;
+  student_id: number;
+  concept_id: number;
+  period_label: string;
+  amount: string;
+  due_date: string;
+  status: TuitionChargeStatus;
+  balance: string;
+  paid: string;
+  payments: PaymentPublic[];
+  adjustments: AdjustmentPublic[];
+};
+
+export function listPaymentConcepts() {
+  return request<PaymentConceptPublic[]>("/api/v1/payment-concepts");
+}
+
+export function createPaymentConcept(payload: { name: string; concept_type: PaymentConceptType }) {
+  return request<PaymentConceptPublic>("/api/v1/payment-concepts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listCharges(params: { status?: TuitionChargeStatus; page?: number; page_size?: number }) {
+  return request<{ items: TuitionChargePublic[]; meta: PageMeta }>(`/api/v1/charges${qs(params)}`);
+}
+
+export function getCharge(id: number) {
+  return request<TuitionChargePublic>(`/api/v1/charges/${id}`);
+}
+
+export function createCharge(payload: {
+  student_id: number;
+  enrollment_id: number;
+  concept_id: number;
+  period_label: string;
+  amount: string;
+  generated_at: string;
+  due_date: string;
+}) {
+  return request<TuitionChargePublic>("/api/v1/charges", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function registerPayment(chargeId: number, payload: { amount: string; method: string }) {
+  return request<TuitionChargePublic>(`/api/v1/charges/${chargeId}/payments`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function voidPayment(chargeId: number, paymentId: number, reason: string) {
+  return request<TuitionChargePublic>(`/api/v1/charges/${chargeId}/payments/${paymentId}/void`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function addAdjustment(
+  chargeId: number,
+  payload: { adjustment_type: AdjustmentType; amount?: string | null; percentage?: string | null; reason: string },
+) {
+  return request<TuitionChargePublic>(`/api/v1/charges/${chargeId}/adjustments`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelCharge(chargeId: number, reason: string) {
+  return request<TuitionChargePublic>(`/api/v1/charges/${chargeId}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function refreshOverdueCharges() {
+  return request<{ updated: number }>("/api/v1/charges/refresh-overdue", { method: "POST" });
+}
+
+// ---------------------------------------------------------------------------
+// Boletines
+// ---------------------------------------------------------------------------
+
+export type ReportPublic = {
+  id: number;
+  student_id: number;
+  academic_year_id: number;
+  academic_period_id: number;
+  version: number;
+  uploaded_by_user_id: number;
+  uploaded_at: string;
+};
+
+export function uploadReport(payload: {
+  student_id: number;
+  academic_year_id: number;
+  academic_period_id: number;
+  file: File;
+}) {
+  const formData = new FormData();
+  formData.set("student_id", String(payload.student_id));
+  formData.set("academic_year_id", String(payload.academic_year_id));
+  formData.set("academic_period_id", String(payload.academic_period_id));
+  formData.set("file", payload.file);
+  return request<ReportPublic>("/api/v1/reports", { method: "POST", body: formData });
+}
+
+export function getReportDownloadUrl(id: number) {
+  return request<{ url: string; expires_in: number }>(`/api/v1/reports/${id}/download-url`);
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+
+export type DashboardSummary = {
+  academic_year: number | null;
+  students_by_status: Record<StudentStatus, number>;
+  total_active_students: number;
+  enrollments_by_status: Record<EnrollmentStatus, number>;
+  cartera: {
+    total_balance: string;
+    total_overdue: string;
+    overdue_count: number;
+    open_charges_count: number;
+  };
+  payments_this_month: { total: string; count: number };
+};
+
+export function getDashboardSummary() {
+  return request<DashboardSummary>("/api/v1/dashboard/summary");
+}
+
+// ---------------------------------------------------------------------------
+// Eventos
+// ---------------------------------------------------------------------------
+
+export type EventVisibility = "PUBLICO" | "SOLO_PADRES" | "CURSOS_ESPECIFICOS";
+export type EventStatus = "PROGRAMADO" | "CANCELADO" | "FINALIZADO";
+
+export type EventPublic = {
+  id: number;
+  title: string;
+  description: string | null;
+  event_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  visibility: EventVisibility;
+  status: EventStatus;
+  course_ids: number[];
+};
+
+export function listEvents(params: { status?: EventStatus } = {}) {
+  return request<EventPublic[]>(`/api/v1/events${qs(params)}`);
+}
+
+export function getEvent(id: number) {
+  return request<EventPublic>(`/api/v1/events/${id}`);
+}
+
+export function createEvent(payload: {
+  title: string;
+  description?: string | null;
+  event_date: string;
+  start_time?: string | null;
+  end_time?: string | null;
+  location?: string | null;
+  visibility: EventVisibility;
+  course_ids?: number[];
+}) {
+  return request<EventPublic>("/api/v1/events", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateEvent(
+  id: number,
+  payload: Partial<{
+    title: string;
+    description: string | null;
+    event_date: string;
+    start_time: string | null;
+    end_time: string | null;
+    location: string | null;
+  }>,
+) {
+  return request<EventPublic>(`/api/v1/events/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function changeEventStatus(id: number, status: EventStatus) {
+  return request<EventPublic>(`/api/v1/events/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Mensajería
+// ---------------------------------------------------------------------------
+
+export type ConversationPublic = {
+  id: number;
+  participant_user_ids: number[];
+  unread_count: number;
+};
+
+export type MessagePublic = { id: number; sender_id: number; body: string; sent_at: string };
+
+export function listConversations() {
+  return request<ConversationPublic[]>("/api/v1/conversations");
+}
+
+export function startConversation() {
+  return request<ConversationPublic>("/api/v1/conversations", { method: "POST" });
+}
+
+export function getConversation(id: number) {
+  return request<ConversationPublic>(`/api/v1/conversations/${id}`);
+}
+
+export function listMessages(conversationId: number, params: { page?: number; page_size?: number } = {}) {
+  return request<{ items: MessagePublic[]; page: number; page_size: number; total: number }>(
+    `/api/v1/conversations/${conversationId}/messages${qs(params)}`,
+  );
+}
+
+export function sendMessage(conversationId: number, body: string) {
+  return request<MessagePublic>(`/api/v1/conversations/${conversationId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function markConversationRead(conversationId: number) {
+  return request<void>(`/api/v1/conversations/${conversationId}/read`, { method: "POST" });
+}
+
+// ---------------------------------------------------------------------------
+// Galería
+// ---------------------------------------------------------------------------
+
+export type AlbumPrivacy = "PUBLICO" | "SOLO_PADRES" | "CURSOS_ESPECIFICOS";
+export type MediaType = "FOTO" | "VIDEO";
+
+export type AlbumPublic = { id: number; name: string; privacy: AlbumPrivacy; course_ids: number[] };
+export type MediaPublic = { id: number; album_id: number; media_type: MediaType; uploaded_at: string };
+
+export function listAlbums() {
+  return request<AlbumPublic[]>("/api/v1/albums");
+}
+
+export function getAlbum(id: number) {
+  return request<AlbumPublic>(`/api/v1/albums/${id}`);
+}
+
+export function createAlbum(payload: { name: string; privacy: AlbumPrivacy; course_ids?: number[] }) {
+  return request<AlbumPublic>("/api/v1/albums", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function listAlbumMedia(albumId: number) {
+  return request<MediaPublic[]>(`/api/v1/albums/${albumId}/media`);
+}
+
+export function uploadAlbumMedia(albumId: number, file: File) {
+  const formData = new FormData();
+  formData.set("file", file);
+  return request<MediaPublic>(`/api/v1/albums/${albumId}/media`, { method: "POST", body: formData });
+}
+
+export function getMediaDownloadUrl(albumId: number, mediaId: number) {
+  return request<{ url: string; expires_in: number }>(
+    `/api/v1/albums/${albumId}/media/${mediaId}/download-url`,
+  );
 }
