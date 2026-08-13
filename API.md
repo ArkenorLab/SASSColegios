@@ -115,12 +115,57 @@ indicadores agregados de toda la institución):
 |---|---|---|
 | GET | `/api/v1/dashboard/summary` | Indicadores en vivo, recalculados en cada request (nunca cacheados/desincronizables): estudiantes por estado y total "activos" (`MATRICULADO`/`ACTIVO`), matrículas por estado del año académico marcado como actual, cartera (saldo total abierto, saldo y cantidad en mora reutilizando la misma política de mora de la Fase 8) e ingresos del mes en curso (pagos activos, excluye anulados). |
 
+Eventos (`events:read`/`events:write` — Fase 12). Visibilidad de tres
+niveles (`PUBLICO`/`SOLO_PADRES`/`CURSOS_ESPECIFICOS`): un Director ve
+siempre todo; un acudiente ve `PUBLICO` sin excepción, `SOLO_PADRES` en
+cuanto tiene un `Guardian` vinculado, y `CURSOS_ESPECIFICOS` solo si tiene
+un hijo matriculado en alguno de los cursos listados (`404`, no `403`, si
+no puede verlo — mismo principio anti-BOLA del resto del sistema):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/v1/events` | Crear un evento. `course_ids` es obligatorio si `visibility=CURSOS_ESPECIFICOS`, y prohibido en cualquier otro caso (`422`). |
+| GET | `/api/v1/events` | Listar, filtrado por la visibilidad real del usuario (filtro opcional `status`). |
+| GET | `/api/v1/events/{id}` | Detalle. |
+| PATCH | `/api/v1/events/{id}` | Editar título/descripción/fecha/hora/lugar. |
+| POST | `/api/v1/events/{id}/status` | Cambiar de estado (`app.domain.events`): `PROGRAMADO`→`CANCELADO`/`FINALIZADO`, ambos terminales. |
+
+Mensajería básica (`messaging:read`/`messaging:write` — Fase 12). Un
+acudiente solo puede hablar con dirección, nunca con otro acudiente; un
+Director ve y responde **todas** las conversaciones de la institución,
+incluidas las que existían antes de que ese Director se creara (no se
+guarda una lista fija de participantes del lado de dirección, ver
+ARCHITECTURE.md):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/v1/conversations` | Solo un acudiente. Idempotente: si ya tiene una conversación con dirección, la reutiliza en vez de crear un hilo nuevo. `409` si la institución no tiene ningún Director configurado. |
+| GET | `/api/v1/conversations` | Un acudiente ve solo la suya; un Director ve todas. |
+| GET | `/api/v1/conversations/{id}` | Detalle, con `unread_count` para el usuario actual. |
+| GET | `/api/v1/conversations/{id}/messages` | Mensajes paginados, más recientes primero. |
+| POST | `/api/v1/conversations/{id}/messages` | Enviar un mensaje. |
+| POST | `/api/v1/conversations/{id}/read` | Marca todos los mensajes no leídos de esa conversación como leídos por el usuario actual. |
+
+Galería (`gallery:read`/`gallery:write` — Fase 12). Misma regla de
+visibilidad de tres niveles que Eventos, aplicada a álbumes
+(`AlbumPrivacy`) — nunca fotos de menores públicas por defecto (decisión
+aprobada en FASE 0/sección 15). Solo fotos en esta fase (JPG/PNG, máx.
+15MB); el video queda fuera hasta que se decida explícitamente ampliar el
+alcance:
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/v1/albums` | Crear un álbum. Misma validación de `course_ids` que Eventos. |
+| GET | `/api/v1/albums` | Listar, filtrado por visibilidad real. |
+| GET | `/api/v1/albums/{id}` | Detalle. |
+| GET | `/api/v1/albums/{id}/media` | Listar fotos del álbum. |
+| POST | `/api/v1/albums/{id}/media` (multipart) | Sube una foto. Valida tamaño y contenido real por magic bytes (solo JPG/PNG). |
+| GET | `/api/v1/albums/{id}/media/{media_id}/download-url` | URL de descarga firmada, mismo patrón que boletines pero con su propio salt (`MEDIA_DOWNLOAD_SALT`) — un token de galería no sirve para descargar un boletín ni viceversa. |
+| GET | `/api/v1/media/download/{token}` | Descarga real. Sin sesión/cookie a propósito, igual que boletines. |
+
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/events                                                                                                    (Fase 12)
-/api/v1/conversations    + /conversations/{id}/messages                                                           (Fase 12)
-/api/v1/albums           + /albums/{id}/media                                                                     (Fase 12)
 /api/v1/users  /roles  /permissions  /audit-logs  /settings                                                       (Fase 14)
 ```
 

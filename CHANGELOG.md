@@ -96,6 +96,35 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   real del backend, login correcto → redirección por rol, sesión persiste
   al recargar, logout invalida la sesión, acceso directo a `/admin` sin
   sesión redirige a `/login`).
+- Fase 12 — Eventos, Mensajería básica y Galería:
+  - **Eventos**: CRUD con máquina de estados propia (`app.domain.events`,
+    `PROGRAMADO`→`CANCELADO`/`FINALIZADO`, ambos terminales) y visibilidad
+    de tres niveles (`PUBLICO`/`SOLO_PADRES`/`CURSOS_ESPECIFICOS`) validada
+    siempre en el backend.
+  - **Mensajería básica**: un acudiente solo puede hablar con dirección
+    (nunca con otro acudiente), conversación idempotente (no crea un hilo
+    nuevo cada vez), mensajes con recibo de lectura (`MessageRead`) y
+    conteo de no leídos. Cualquier Director de la institución ve y
+    responde cualquier conversación — incluidas las creadas antes de que
+    ese Director existiera (ver el bug de diseño corregido antes de mergear
+    en la sección Fixed).
+  - **Galería**: mismo patrón de visibilidad de tres niveles que Eventos
+    (`AlbumPrivacy`), reutilizando la abstracción `FileStorage` de la
+    Fase 9 para subir fotos (JPG/PNG, validación real por magic bytes, máx.
+    15MB) y descargarlas vía URL firmada — con su propio salt
+    (`MEDIA_DOWNLOAD_SALT`) para que un token de galería nunca sirva para
+    descargar un boletín. El video queda fuera de esta fase a propósito.
+  - Permisos nuevos `events:read`/`events:write`, `messaging:read`/
+    `messaging:write`, `gallery:read`/`gallery:write`; asignados a
+    DIRECTOR (todos) y PADRE (solo lectura de eventos/galería, lectura y
+    escritura de mensajería) según la tabla de roles de la sección 4 del
+    requerimiento. DOCENTE recibe lectura de eventos/galería (su
+    mensajería con padres de su curso queda explícitamente para una fase
+    futura, no es MVP).
+  - 129/129 tests pasando (dos corridas consecutivas), validado además de
+    extremo a extremo contra el stack real en Docker: un acudiente crea una
+    conversación, dirección responde, el acudiente marca como leído y el
+    contador baja a cero; una foto sube y se descarga por su URL firmada.
 
 ### Fixed
 
@@ -133,3 +162,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   Corrección: `map $http_upgrade $connection_upgrade` + `proxy_http_version
   1.1`/`proxy_set_header Upgrade/Connection` en el `location /`. Verificado
   con un navegador real (Playwright) contra el stack completo en Docker.
+- Fase 12: durante el desarrollo (antes de mergear) se encontraron y
+  corrigieron dos bugs propios en el primer borrador de `user_can_view_event`/
+  `user_can_view_album`:
+  - Visibilidad `PUBLICO` exigía por error tener un `Guardian` vinculado
+    antes de devolver acceso — el mismo tipo de bug que el incidente de la
+    Fase 5 (SECURITY.md), esta vez en el chequeo de visibilidad en vez del
+    de propiedad: "público" dejaba de serlo para un acudiente recién
+    activado sin ningún hijo vinculado todavía. Corregido para que
+    `PUBLICO` sea siempre visible, sin excepción, evaluado antes de
+    resolver el `Guardian`.
+  - Diseño original de mensajería: los usuarios DIRECTOR se guardaban como
+    `ConversationParticipant` fijos en el momento de crear la conversación,
+    así que un Director creado *después* quedaba excluido de las
+    conversaciones que ya existían. Corregido antes de escribir los tests:
+    ahora solo el acudiente es un participante guardado; cualquier
+    DIRECTOR de la institución puede ver/responder cualquier conversación
+    por rol, nunca por una lista fija congelada en el momento de creación.
+    Cubierto explícitamente por
+    `test_new_director_sees_conversation_created_before_they_existed`.
