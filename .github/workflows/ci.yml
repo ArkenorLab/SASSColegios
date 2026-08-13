@@ -12,6 +12,28 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: happyface
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: happyface
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U happyface"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql+asyncpg://happyface:changeme@localhost:5432/happyface
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-only-not-a-real-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +44,14 @@ jobs:
       - run: black --check .
       - run: mypy app
       - run: pytest
+      - name: Aplicar migraciones contra Postgres real
+        run: alembic upgrade head
+      - name: Downgrade completo (valida que el rollback también funciona)
+        run: alembic downgrade base
+      - name: Volver a aplicar migraciones
+        run: alembic upgrade head
+      - name: Seed de datos ficticios (smoke test de extremo a extremo)
+        run: python -m scripts.seed
 
   frontend:
     runs-on: ubuntu-latest

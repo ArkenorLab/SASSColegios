@@ -1,0 +1,342 @@
+"""Seed de datos ficticios para desarrollo.
+
+Nunca usar con datos reales de niños (ver SECURITY.md — sección "Datos de
+desarrollo"). Idempotente: se puede correr varias veces sin duplicar filas,
+buscando por llaves naturales antes de insertar.
+
+Uso:
+    DATABASE_URL=... python -m scripts.seed
+"""
+
+import asyncio
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.core.security import hash_password
+from app.db.enums import (
+    BillingMode,
+    DocumentRequirement,
+    EnrollmentStatus,
+    GuardianRelationshipType,
+    InstitutionType,
+    PaymentConceptType,
+    PaymentStatus,
+    StudentStatus,
+    TuitionChargeStatus,
+    UserStatus,
+)
+from app.db.models import (
+    AcademicPeriod,
+    AcademicYear,
+    Course,
+    DocumentType,
+    Enrollment,
+    Grade,
+    Guardian,
+    Institution,
+    Payment,
+    PaymentConcept,
+    Permission,
+    Role,
+    Setting,
+    Student,
+    StudentGuardian,
+    TuitionCharge,
+    User,
+)
+from app.db.session import AsyncSessionLocal
+
+PERMISSIONS = [
+    ("students:read", "Consultar estudiantes"),
+    ("students:write", "Crear/editar estudiantes"),
+    ("guardians:read", "Consultar padres/acudientes"),
+    ("guardians:write", "Crear/editar padres/acudientes"),
+    ("enrollments:read", "Consultar matrículas"),
+    ("enrollments:write", "Crear/editar matrículas"),
+    ("payments:read", "Consultar pagos y cartera"),
+    ("payments:write", "Registrar pagos"),
+    ("payments:void", "Anular pagos"),
+    ("reports:read", "Consultar boletines"),
+    ("reports:write", "Subir boletines"),
+    ("users:manage", "Gestionar usuarios, roles y permisos"),
+    ("audit:read", "Consultar auditoría"),
+    ("settings:manage", "Gestionar configuración institucional"),
+]
+
+ROLE_PERMISSIONS = {
+    "DIRECTOR": [code for code, _ in PERMISSIONS],
+    "PADRE": ["students:read", "enrollments:read", "payments:read", "reports:read"],
+    "DOCENTE": ["students:read", "reports:read", "reports:write"],
+    "ESTUDIANTE": ["reports:read"],
+}
+
+# Política de mora aprobada: solo aviso, sin bloqueo automático (ver
+# ARCHITECTURE.md / decisiones pendientes resueltas).
+MORA_POLICY = {"grace_days": 10, "auto_block": False, "blocked_actions": []}
+
+
+async def seed() -> None:
+    async with AsyncSessionLocal() as session:
+        institution = (await session.execute(select(Institution))).scalars().first()
+        if institution is None:
+            institution = Institution(
+                name="Happy Face", type=InstitutionType.GUARDERIA, billing_mode=BillingMode.PRIVADA
+            )
+            session.add(institution)
+            await session.flush()
+
+        existing_setting = (
+            await session.execute(select(Setting).where(Setting.key == "mora_policy"))
+        ).scalar_one_or_none()
+        if existing_setting is None:
+            session.add(
+                Setting(institution_id=institution.id, key="mora_policy", value=MORA_POLICY)
+            )
+
+        permissions_by_code = {}
+        for code, description in PERMISSIONS:
+            permission = (
+                await session.execute(select(Permission).where(Permission.code == code))
+            ).scalar_one_or_none()
+            if permission is None:
+                permission = Permission(code=code, description=description)
+                session.add(permission)
+            permissions_by_code[code] = permission
+        await session.flush()
+
+        roles_by_name = {}
+        for role_name, codes in ROLE_PERMISSIONS.items():
+            role = (
+                await session.execute(
+                    select(Role)
+                    .options(selectinload(Role.permissions))
+                    .where(Role.name == role_name)
+                )
+            ).scalar_one_or_none()
+            if role is None:
+                role = Role(name=role_name)
+                session.add(role)
+                await session.flush()
+                role = (
+                    await session.execute(
+                        select(Role)
+                        .options(selectinload(Role.permissions))
+                        .where(Role.id == role.id)
+                    )
+                ).scalar_one()
+            role.permissions = [permissions_by_code[code] for code in codes]
+            roles_by_name[role_name] = role
+        await session.flush()
+
+        director_user = (
+            await session.execute(select(User).where(User.email == "director@happyface.test"))
+        ).scalar_one_or_none()
+        if director_user is None:
+            director_user = User(
+                institution_id=institution.id,
+                email="director@happyface.test",
+                password_hash=hash_password("CambiarAhora123!"),
+                role_id=roles_by_name["DIRECTOR"].id,
+                status=UserStatus.ACTIVO,
+                must_change_password=False,
+            )
+            session.add(director_user)
+            await session.flush()
+
+        academic_year = (
+            await session.execute(select(AcademicYear).where(AcademicYear.year == 2026))
+        ).scalar_one_or_none()
+        if academic_year is None:
+            academic_year = AcademicYear(
+                institution_id=institution.id,
+                year=2026,
+                start_date=date(2026, 1, 20),
+                end_date=date(2026, 11, 30),
+                is_current=True,
+            )
+            session.add(academic_year)
+            await session.flush()
+
+            period_months = [
+                (1, "Periodo 1", 1, 3),
+                (2, "Periodo 2", 4, 6),
+                (3, "Periodo 3", 7, 9),
+                (4, "Periodo 4", 10, 11),
+            ]
+            for order, name, start_month, end_month in period_months:
+                session.add(
+                    AcademicPeriod(
+                        academic_year_id=academic_year.id,
+                        name=name,
+                        order=order,
+                        start_date=date(2026, start_month, 1),
+                        end_date=date(2026, end_month, 28),
+                    )
+                )
+
+        grade = (
+            await session.execute(select(Grade).where(Grade.name == "Jardín"))
+        ).scalar_one_or_none()
+        if grade is None:
+            for order, name in enumerate(
+                ["Párvulo", "Pre-Jardín", "Jardín", "Transición"], start=1
+            ):
+                session.add(Grade(institution_id=institution.id, name=name, order=order))
+            await session.flush()
+            grade = (
+                await session.execute(select(Grade).where(Grade.name == "Jardín"))
+            ).scalar_one()
+
+        course = (
+            await session.execute(select(Course).where(Course.name == "Jardín A"))
+        ).scalar_one_or_none()
+        if course is None:
+            course = Course(
+                grade_id=grade.id, academic_year_id=academic_year.id, name="Jardín A", capacity=15
+            )
+            session.add(course)
+            await session.flush()
+
+        if (await session.execute(select(DocumentType))).scalars().first() is None:
+            session.add_all(
+                [
+                    DocumentType(institution_id=institution.id, name="Registro civil"),
+                    DocumentType(institution_id=institution.id, name="Certificado de vacunas"),
+                    DocumentType(
+                        institution_id=institution.id,
+                        name="Fotografías",
+                        requirement=DocumentRequirement.OPCIONAL,
+                    ),
+                ]
+            )
+
+        matricula_concept = (
+            await session.execute(select(PaymentConcept).where(PaymentConcept.name == "Matrícula"))
+        ).scalar_one_or_none()
+        if matricula_concept is None:
+            matricula_concept = PaymentConcept(
+                institution_id=institution.id,
+                name="Matrícula",
+                concept_type=PaymentConceptType.MATRICULA,
+            )
+            session.add(matricula_concept)
+        mensualidad_concept = (
+            await session.execute(
+                select(PaymentConcept).where(PaymentConcept.name == "Mensualidad")
+            )
+        ).scalar_one_or_none()
+        if mensualidad_concept is None:
+            mensualidad_concept = PaymentConcept(
+                institution_id=institution.id,
+                name="Mensualidad",
+                concept_type=PaymentConceptType.MENSUALIDAD,
+            )
+            session.add(mensualidad_concept)
+        await session.flush()
+
+        guardian = (
+            await session.execute(select(Guardian).where(Guardian.doc_number == "1000111222"))
+        ).scalar_one_or_none()
+        if guardian is None:
+            guardian = Guardian(
+                institution_id=institution.id,
+                first_name="Carlos",
+                last_name="Pérez",
+                doc_type="CC",
+                doc_number="1000111222",
+                phone="+57 300 1234567",
+                email="carlos.perez@example.test",
+            )
+            session.add(guardian)
+            await session.flush()
+
+        student = (
+            await session.execute(select(Student).where(Student.doc_number == "1000999888"))
+        ).scalar_one_or_none()
+        if student is None:
+            student = Student(
+                institution_id=institution.id,
+                first_name="Juan",
+                last_name="Pérez",
+                doc_type="RC",
+                doc_number="1000999888",
+                birth_date=date(2021, 5, 10),
+                sex="M",
+                status=StudentStatus.ACTIVO,
+            )
+            session.add(student)
+            await session.flush()
+
+            session.add(
+                StudentGuardian(
+                    student_id=student.id,
+                    guardian_id=guardian.id,
+                    relationship_type=GuardianRelationshipType.PADRE,
+                    is_primary_contact=True,
+                    financial_responsible=True,
+                )
+            )
+
+        enrollment = (
+            await session.execute(select(Enrollment).where(Enrollment.student_id == student.id))
+        ).scalar_one_or_none()
+        if enrollment is None:
+            enrollment = Enrollment(
+                student_id=student.id,
+                academic_year_id=academic_year.id,
+                course_id=course.id,
+                enrolled_by_guardian_id=guardian.id,
+                status=EnrollmentStatus.MATRICULADO,
+                enrolled_at=datetime(2026, 1, 15, tzinfo=UTC),
+            )
+            session.add(enrollment)
+            await session.flush()
+
+            paid_charge = TuitionCharge(
+                student_id=student.id,
+                enrollment_id=enrollment.id,
+                concept_id=matricula_concept.id,
+                period_label="Matrícula 2026",
+                amount=Decimal("450000.00"),
+                generated_at=date(2026, 1, 15),
+                due_date=date(2026, 1, 31),
+                status=TuitionChargeStatus.PAGADA,
+            )
+            session.add(paid_charge)
+            await session.flush()
+            session.add(
+                Payment(
+                    charge_id=paid_charge.id,
+                    amount=Decimal("450000.00"),
+                    method="TRANSFERENCIA",
+                    paid_at=datetime(2026, 1, 16, tzinfo=UTC),
+                    registered_by_user_id=director_user.id,
+                    receipt_number="REC-2026-0001",
+                    status=PaymentStatus.ACTIVO,
+                )
+            )
+
+            session.add(
+                TuitionCharge(
+                    student_id=student.id,
+                    enrollment_id=enrollment.id,
+                    concept_id=mensualidad_concept.id,
+                    period_label="Mensualidad Febrero 2026",
+                    amount=Decimal("380000.00"),
+                    generated_at=date(2026, 2, 1),
+                    due_date=date(2026, 2, 10),
+                    status=TuitionChargeStatus.PENDIENTE,
+                )
+            )
+
+        await session.commit()
+        print("Seed completado.")
+        print(f"  Institución: {institution.name}")
+        print("  Director: director@happyface.test / CambiarAhora123!")
+
+
+if __name__ == "__main__":
+    asyncio.run(seed())
