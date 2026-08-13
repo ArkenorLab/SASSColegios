@@ -106,8 +106,8 @@ FASE 6   Padres/Acudientes                             ✔ completada
 FASE 7   Grados/Cursos/Año académico + Matrículas + documentos  ✔ completada
 FASE 8   Mensualidades/Pagos/Cartera + política de mora  ✔ completada
 FASE 9   Boletines                                    ✔ completada
-FASE 10  Dashboard                                     ← este commit
-FASE 11  Landing pública
+FASE 10  Dashboard                                     ✔ completada
+FASE 11  Landing pública                               ← este commit
 FASE 12  Eventos + Mensajería básica + Galería
 FASE 13  Testing exhaustivo (unit/integration/E2E)
 FASE 14  Hardening de seguridad

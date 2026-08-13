@@ -75,6 +75,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   propósito, igual que una URL prefirmada real de Object Storage — la
   autorización ya se validó al emitir el token). Mismo anti-IDOR que el
   resto del dominio (`user_can_view_report`, `404` no `403`).
+- Fase 10 — Dashboard: `GET /api/v1/dashboard/summary`, indicadores
+  administrativos recalculados en cada request (nunca cacheados ni
+  desincronizables): estudiantes por estado y total "activos", matrículas
+  por estado del año académico marcado como actual, cartera (saldo total
+  abierto y en mora, reutilizando `app.domain.billing.summarize_charge` —
+  la misma función pura de la Fase 8, no una copia con su propia lógica de
+  cálculo) e ingresos del mes en curso. Nuevo permiso `dashboard:read`,
+  reservado solo a Director (sección 4 del requerimiento: un padre nunca ve
+  indicadores agregados de toda la institución).
 
 ### Fixed
 

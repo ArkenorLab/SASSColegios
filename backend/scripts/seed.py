@@ -65,6 +65,7 @@ PERMISSIONS = [
     ("payments:void", "Anular pagos"),
     ("reports:read", "Consultar boletines"),
     ("reports:write", "Subir boletines"),
+    ("dashboard:read", "Consultar indicadores administrativos agregados de la institución"),
     ("users:manage", "Gestionar usuarios, roles y permisos"),
     ("audit:read", "Consultar auditoría"),
     ("settings:manage", "Gestionar configuración institucional"),
