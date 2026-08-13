@@ -11,7 +11,8 @@ services:
     env_file:
       - .env
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     volumes:
       # Archivos (boletines, fotos...) en un volumen, nunca dentro de la
       # imagen — ver app/infrastructure/storage.py. Interino hasta que la
@@ -32,6 +33,11 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
     networks:
       - happyface
 
@@ -42,6 +48,11 @@ services:
       - frontend
     volumes:
       - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     networks:
       - happyface
 
