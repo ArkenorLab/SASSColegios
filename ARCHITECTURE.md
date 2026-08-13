@@ -50,14 +50,29 @@ Regla dura: la autorización (RBAC, pertenencia de un recurso al usuario
 autenticado) se valida siempre en `services`/`api`, nunca solo en el frontend.
 Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
 
-## Frontend — rutas (desde la Fase 11)
+## Frontend — rutas (desde la Fase 11, completo desde la Fase 18)
 
 ```text
-/              Landing pública (marketing, sin autenticación)
-/privacidad    Política de tratamiento de datos personales (Ley 1581/2012)
-/login         Formulario real contra POST /api/v1/auth/login
-/admin         Shell autenticado para DIRECTOR (placeholder de bienvenida)
-/portal        Shell autenticado para PADRE/DOCENTE/ESTUDIANTE (placeholder)
+/                      Landing pública (marketing, sin autenticación)
+/privacidad            Política de tratamiento de datos personales (Ley 1581/2012)
+/login                 Formulario real contra POST /api/v1/auth/login
+
+/admin                 Dashboard con indicadores reales (DIRECTOR)
+/admin/estudiantes     Listar/crear/editar; detalle con acudientes/matrículas/cartera/boletines
+/admin/acudientes      Listar/crear; detalle con invitación de cuenta
+/admin/academico       Años, periodos, grados, cursos, tipos de documento
+/admin/matriculas      Listar/crear; detalle con transición de estado y checklist
+/admin/cartera         Listar/generar mensualidades; detalle con pagos/ajustes/anulación
+/admin/boletines       Subir boletín + historial por estudiante
+/admin/eventos         Listar/crear; detalle con transición de estado
+/admin/mensajeria      Conversaciones con acudientes + hilo
+/admin/galeria         Álbumes + subida de fotos
+
+/portal                Mis hijos (filtrado automático por el backend para PADRE)
+/portal/hijos/[id]     Matrícula, estado de cuenta, boletines (con descarga por URL firmada)
+/portal/mensajes       Conversación con dirección (idempotente)
+/portal/eventos        Eventos visibles según su rol/curso
+/portal/galeria        Álbumes visibles según su rol/curso
 ```
 
 `lib/api.ts` centraliza el fetch: rutas siempre relativas (`/api/v1/...`),
@@ -68,16 +83,13 @@ redirige a `/login` si no hay sesión válida — la misma revalidación contra 
 base de datos en cada request que ya usa el backend (`get_current_user`),
 nunca un valor cacheado en el navegador.
 
-**Nota sobre alcance**: el roadmap original (sección 23, FASE 0) no reserva
-una fase explícita para construir la UI completa de administración
-(CRUD de estudiantes/matrículas/cartera/boletines) ni el portal completo del
-acudiente — solo lista "Landing pública". `/admin` y `/portal` hoy son
-shells mínimos que prueban el flujo de autenticación real (login → sesión →
-guard → logout) contra el backend ya construido en las Fases 3-10; toda esa
-funcionalidad de backend existe y está probada, pero su UI todavía no se ha
-construido. Se recomienda decidir explícitamente en qué fase se aborda esa UI
-(probablemente junto o después de la Fase 12) antes de asumir que el roadmap
-restante cubre "aplicación completa" en el sentido de UI.
+**Sistema de diseño**: colores de marca (amarillo, rojo, azul turquí,
+blanco) como tokens de Tailwind v4 (`app/globals.css`, `@theme`) — turquí
+como color primario (navegación, botones, enlaces), amarillo para acentos y
+estados de espera, rojo para acciones destructivas/alertas/mora. Ver
+`progress.md` para el detalle completo de la Fase 18 (qué se construyó, qué
+se validó de verdad contra el backend real con un navegador, y qué queda
+fuera todavía).
 
 ## Stack y justificación
 
@@ -168,7 +180,16 @@ FASE 14  Hardening de seguridad                         ✔ completada
 FASE 15  Docker de producción                           ✔ completada
 FASE 16  Despliegue en Oracle Cloud                     ✔ documentado (sin ejecutar — ver nota)
 FASE 17  Monitoring + Backups verificados               ✔ documentado (backups probados; monitoreo externo pendiente)
+FASE 18  UI completa: panel Director + portal Acudiente ← este commit
 ```
+
+**Fase 18** no estaba en el roadmap original de FASE 0 — se agrega después
+de cerrar la Fase 17, a solicitud explícita, para resolver exactamente el
+hueco que quedó documentado en la sección "Frontend — rutas" (arriba):
+`/admin` y `/portal` eran solo placeholders de bienvenida pese a que toda
+la funcionalidad de negocio ya existía y estaba probada en la API. Detalle
+completo (qué se construyó, qué se validó de verdad contra el backend real,
+y qué queda fuera todavía) en `progress.md`.
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
 (Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,

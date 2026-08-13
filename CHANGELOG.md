@@ -202,6 +202,39 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     estructurados con rotación) frente a lo que depende de credenciales
     reales de Oracle Cloud (alarmas nativas, un monitor externo de
     uptime tipo Uptime Kuma).
+- Fase 18 — UI completa (panel Director + portal Acudiente, agregada tras
+  cerrar la Fase 17, no estaba en el roadmap original de FASE 0): las 15
+  pantallas que faltaban, contra la API real ya construida y probada en
+  las Fases 3-12, ya sin placeholders.
+  - Sistema de diseño con los colores de marca pedidos (amarillo, rojo,
+    azul turquí, blanco) como tokens de Tailwind v4 en `app/globals.css`
+    — turquí como color primario, amarillo para acentos/estados de
+    espera, rojo para acciones destructivas y mora.
+  - `lib/api.ts` extendido con funciones tipadas para los 10 dominios de
+    negocio (antes solo cubría auth). Componentes compartidos nuevos:
+    `AdminShell`/`PortalShell` (layout con navegación), `ui.tsx`
+    (Button/Card/Table/Badge/Alert/etc.), `ConversationThread` y
+    `MediaGrid` (reutilizados entre el panel y el portal, en vez de
+    duplicar la lógica de mensajería/galería dos veces).
+  - Panel Director: dashboard, estudiantes (CRUD + vínculo de
+    acudientes), acudientes (CRUD + invitación de cuenta), estructura
+    académica, matrículas (con checklist de documentos), cartera (pagos/
+    ajustes/anulación), boletines (subida), eventos, mensajería, galería.
+  - Portal Acudiente: sus hijos vinculados, detalle por hijo (matrícula/
+    estado de cuenta/boletines con descarga por URL firmada),
+    mensajería con dirección, eventos y galería visibles según su rol.
+  - Validado en un navegador real (Playwright, no committeado — ver
+    progress.md) contra el stack completo en Docker: flujo de Director
+    de extremo a extremo con inspección de red (crear estudiante → crear
+    acudiente → vincular → crear evento → crear álbum, cada `POST`
+    confirmado con `201` real) y flujo de Acudiente con una cuenta
+    activada de verdad vía el token de los logs de desarrollo (no una
+    cuenta ya armada de antes): ver a su hijo vinculado, entrar al
+    detalle, enviar un mensaje real y verlo aparecer, ver eventos/galería.
+  - Documentado explícitamente lo que queda fuera (gestión de usuarios/
+    roles/auditoría sin endpoint todavía, E2E no committeado para estas
+    pantallas, paginación real pendiente en listados grandes) — ver
+    progress.md, sección "Qué queda fuera, todavía".
 
 ### Fixed
 
