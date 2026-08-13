@@ -124,9 +124,11 @@ const BADGE_COLORS: Record<string, string> = {
   ANULADO: "bg-brand-red-100 text-brand-red-700",
   RECHAZADO: "bg-brand-red-100 text-brand-red-700",
   SUSPENDIDO: "bg-brand-red-100 text-brand-red-700",
+  FALLO: "bg-brand-red-100 text-brand-red-700",
   // Neutros
   GRADUADO: "bg-gray-100 text-gray-700",
   FINALIZADO: "bg-gray-100 text-gray-700",
+  EXITO: "bg-brand-turquoise-100 text-brand-turquoise-700",
 };
 
 export function Badge({ children }: { children: string }) {

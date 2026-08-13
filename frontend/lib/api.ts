@@ -91,6 +91,30 @@ export function landingPathForRole(role: string): string {
   return role === "DIRECTOR" ? "/admin" : "/portal";
 }
 
+/**
+ * Dos endpoints distintos (acudiente vs. personal) firman el token con un
+ * salt distinto — no hay forma de saber cuál es solo mirando el token. En
+ * el correo/log de desarrollo llega un token pelado, sin distinguir cuál es
+ * (ver app.services.guardians/app.services.users) — la página de
+ * activación intenta el de acudiente primero y, si el backend lo rechaza
+ * como inválido, intenta el de personal.
+ */
+export async function activateAccount(token: string, password: string): Promise<void> {
+  try {
+    await request<{ message: string }>("/api/v1/auth/activate-account", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    });
+    return;
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 400) throw err;
+  }
+  await request<CurrentUser>("/api/v1/auth/activate-staff-account", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Estudiantes
 // ---------------------------------------------------------------------------
@@ -816,4 +840,66 @@ export function getMediaDownloadUrl(albumId: number, mediaId: number) {
   return request<{ url: string; expires_in: number }>(
     `/api/v1/albums/${albumId}/media/${mediaId}/download-url`,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Usuarios / Roles (Fase 19)
+// ---------------------------------------------------------------------------
+
+export type UserStatus = "ACTIVO" | "INACTIVO" | "BLOQUEADO";
+
+export type StaffUserPublic = {
+  id: number;
+  email: string;
+  role: string;
+  status: UserStatus;
+  must_change_password: boolean;
+};
+
+export type PermissionPublic = { code: string; description: string | null };
+export type RolePublic = { id: number; name: string; description: string | null; permissions: PermissionPublic[] };
+
+export function inviteStaffUser(payload: { email: string; role_name: "DIRECTOR" | "DOCENTE" }) {
+  return request<{ message: string }>("/api/v1/users/invite", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listUsers(params: { page?: number; page_size?: number } = {}) {
+  return request<{ items: StaffUserPublic[]; meta: PageMeta }>(`/api/v1/users${qs(params)}`);
+}
+
+export function changeUserStatus(id: number, status: UserStatus) {
+  return request<StaffUserPublic>(`/api/v1/users/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export function listRoles() {
+  return request<RolePublic[]>("/api/v1/roles");
+}
+
+// ---------------------------------------------------------------------------
+// Auditoría (Fase 19)
+// ---------------------------------------------------------------------------
+
+export type AuditResult = "EXITO" | "FALLO";
+
+export type AuditLogPublic = {
+  id: number;
+  user_id: number | null;
+  user_email: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: number | null;
+  ip_address: string | null;
+  result: AuditResult;
+  extra: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export function listAuditLogs(params: { action?: string; resource_type?: string; page?: number; page_size?: number } = {}) {
+  return request<{ items: AuditLogPublic[]; meta: PageMeta }>(`/api/v1/audit-logs${qs(params)}`);
 }
