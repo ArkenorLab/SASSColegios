@@ -3,6 +3,8 @@ from functools import lru_cache
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_INSECURE_DEFAULT_SECRET_KEY = "change-me-in-env"
+
 
 class Settings(BaseSettings):
     """Configuración de la aplicación, poblada desde variables de entorno.
@@ -16,7 +18,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "postgresql+asyncpg://happyface:happyface@postgres:5432/happyface"
     redis_url: str = "redis://redis:6379/0"
-    secret_key: str = "change-me-in-env"
+    secret_key: str = _INSECURE_DEFAULT_SECRET_KEY
     cors_origins_raw: str = Field(default="http://localhost:3000", alias="CORS_ORIGINS")
     # Adaptador de storage local (ver app.infrastructure.storage) — interino
     # hasta que la Fase 16 conecte Oracle Object Storage con credenciales reales.
@@ -33,4 +35,17 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    # `SECRET_KEY` firma los tokens de reseteo de contraseña, activación de
+    # cuenta y descarga de boletines/fotos (app.core.tokens) — arrancar en
+    # producción con el valor por defecto público del código dejaría a
+    # cualquiera forjar esos tokens (tomar cualquier cuenta, descargar
+    # cualquier archivo). Falla rápido en vez de arrancar "funcionando" con
+    # un hueco de seguridad silencioso (Fase 14 — hardening).
+    if not settings.is_development and settings.secret_key == _INSECURE_DEFAULT_SECRET_KEY:
+        raise RuntimeError(
+            "SECRET_KEY sigue en su valor por defecto fuera de desarrollo. "
+            'Genera uno real (python -c "import secrets; '
+            'print(secrets.token_urlsafe(64))") y configúralo antes de arrancar.'
+        )
+    return settings
