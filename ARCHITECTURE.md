@@ -1,0 +1,124 @@
+# Arquitectura — Happy Face
+
+Este documento resume la arquitectura aprobada en la FASE 0 (análisis completo
+en el historial del proyecto). Es la referencia viva para las siguientes fases.
+
+## Principio
+
+Monolito modular. Explícitamente **no** microservicios, Kubernetes, Kafka,
+event sourcing ni CQRS — no hay justificación de escala para esa complejidad
+con una sola institución y una VPS gratuita.
+
+## Diagrama de producción
+
+```text
+Internet
+   │ HTTPS (Let's Encrypt / Certbot)
+   ▼
+NGINX (reverse proxy, TLS, security headers, rate limit, routing)
+   ├── www.dominio.com  → Frontend Next.js (landing + login + apps)
+   └── app.dominio.com  → Frontend Next.js (cookies de sesión con scope reducido)
+          │
+          ▼
+   Backend FastAPI (API REST versionada /api/v1)
+          │
+          ├── PostgreSQL — solo red interna Docker (o instancia externa del VPS)
+          ├── Redis — solo red interna Docker (sesiones, cache, rate limit)
+          └── Oracle Object Storage — fotos, videos, boletines, documentos,
+              vía URLs firmadas temporales, nunca acceso público directo
+```
+
+PostgreSQL y Redis nunca se exponen a Internet (sección 45/48 del
+requerimiento). Los archivos (fotos, boletines, documentos) nunca se guardan
+dentro de un contenedor Docker: viven en Object Storage.
+
+## Backend — capas del monolito modular
+
+```text
+app/
+  api/            routers/controllers por dominio (students, enrollments, payments...)
+  schemas/        DTOs Pydantic de entrada/salida — nunca exponer modelos ORM directo
+  services/       lógica de negocio (reglas de mora, cálculo de cartera, checks de RBAC)
+  repositories/   acceso a datos (SQLAlchemy), aislado de la lógica de negocio
+  domain/         entidades y reglas puras (estados válidos, transiciones)
+  infrastructure/ adapters de storage, email, cache — para cambiar de proveedor sin tocar services
+  db/             engine/sesión SQLAlchemy, modelos ORM, migraciones Alembic (desde Fase 3)
+  core/           config, logging, seguridad, middlewares
+```
+
+Regla dura: la autorización (RBAC, pertenencia de un recurso al usuario
+autenticado) se valida siempre en `services`/`api`, nunca solo en el frontend.
+Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
+
+## Stack y justificación
+
+| Capa | Elección | Motivo |
+|---|---|---|
+| Frontend | Next.js 16 + TypeScript + Tailwind v4 | SSR/SEO para la landing y SPA para portal/admin en un solo framework. El build (`next build`) corre en CI, nunca en la VPS. |
+| Backend | FastAPI + Python 3.12 | Async nativo, tipado con Pydantic, buen ecosistema para hashing/rate-limit/validación con datos sensibles. |
+| Base de datos | PostgreSQL | Relacional, constraints fuertes, soporta JSONB para campos semi-estructurados sin perder integridad. |
+| Cache/Sesiones | Redis | Sesiones revocables (ver Autenticación) y rate limiting. `maxmemory` acotado para no competir por RAM en la VPS gratuita. |
+| Reverse proxy | NGINX | TLS, security headers, rate limit, routing — soporta bien ARM64. |
+| Infraestructura | Docker + Docker Compose | Suficiente para una sola VPS; Kubernetes sería sobreingeniería. |
+| Testing E2E | Playwright | Mejor soporte multiplataforma/ARM64 que Cypress; corre en los runners de CI, no en la VPS de producción. |
+
+### Autenticación
+
+Sesión opaca en Redis + cookie `httpOnly`/`Secure`/`SameSite=Lax` — **no** JWT
+guardado en el navegador. Un JWT en el cliente no se puede revocar antes de
+expirar; una sesión en Redis sí, de forma instantánea (cambio de contraseña,
+bloqueo de cuenta, logout remoto). Esto es crítico porque el sistema maneja
+datos de menores y necesita poder cortar el acceso de inmediato ante una
+cuenta comprometida. Se implementa en la Fase 4.
+
+### Alta de cuentas de padres
+
+Enlace de activación de un solo uso con expiración (el padre define su propia
+contraseña), no contraseña temporal generada por el sistema. Se implementa en
+la Fase 6.
+
+### Multi-institución
+
+Hoy solo existe Happy Face. El esquema de datos incluye `institution_id` en
+todas las tablas de negocio desde la Fase 3 (bajo costo, evita una migración
+destructiva si se agrega una segunda institución), pero **no** se construye
+UI ni lógica de cambio de institución todavía.
+
+## Base de datos compartida en el VPS
+
+El VPS de Oracle ya tiene una instancia de PostgreSQL compartida con otra
+aplicación. Happy Face usa una **base de datos y un rol dedicados** dentro de
+esa misma instancia (aislamiento sin levantar un Postgres adicional). En
+desarrollo local se sigue usando un contenedor Postgres propio
+(`docker-compose.dev.yml`); `DATABASE_URL` es la única variable que cambia
+entre entornos. Ver `DEPLOYMENT.md`.
+
+## Roadmap
+
+```text
+FASE 0   Análisis y arquitectura                    ✔ completada
+FASE 1   Aprobación de decisiones pendientes         ✔ completada (parcial — ver abajo)
+FASE 2   Inicialización del proyecto                 ← este commit
+FASE 3   Base de datos (modelo definitivo, migraciones, seeds)
+FASE 4   Auth/RBAC
+FASE 5   Estudiantes
+FASE 6   Padres/Acudientes
+FASE 7   Grados/Cursos/Año académico + Matrículas + documentos
+FASE 8   Mensualidades/Pagos/Cartera + política de mora
+FASE 9   Boletines
+FASE 10  Dashboard
+FASE 11  Landing pública
+FASE 12  Eventos + Mensajería básica + Galería
+FASE 13  Testing exhaustivo (unit/integration/E2E)
+FASE 14  Hardening de seguridad
+FASE 15  Docker de producción
+FASE 16  Despliegue en Oracle Cloud
+FASE 17  Monitoring + Backups verificados
+```
+
+Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
+(Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,
+política de mora sin bloqueo automático (solo aviso + cartera). Decisiones aún
+abiertas (no bloquean la Fase 2, sí bloquean fases posteriores): shape exacto
+del VPS (Ampere ARM vs x86), nombre real del dominio, testing E2E con
+Playwright, alcance de facturación electrónica DIAN, idioma único vs i18n.
