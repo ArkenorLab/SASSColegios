@@ -1,0 +1,85 @@
+from datetime import date
+
+from sqlalchemy import Date, Enum, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+from app.db.enums import BillingMode, InstitutionType
+from app.db.mixins import TimestampMixin
+
+
+class Institution(Base, TimestampMixin):
+    __tablename__ = "institutions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    type: Mapped[InstitutionType] = mapped_column(
+        Enum(InstitutionType, native_enum=False, length=32, create_constraint=True)
+    )
+    billing_mode: Mapped[BillingMode] = mapped_column(
+        Enum(BillingMode, native_enum=False, length=32, create_constraint=True)
+    )
+
+    academic_years: Mapped[list["AcademicYear"]] = relationship(back_populates="institution")
+    grades: Mapped[list["Grade"]] = relationship(back_populates="institution")
+
+
+class AcademicYear(Base, TimestampMixin):
+    __tablename__ = "academic_years"
+    __table_args__ = (UniqueConstraint("institution_id", "year"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id"))
+    year: Mapped[int] = mapped_column(Integer)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    is_current: Mapped[bool] = mapped_column(default=False)
+
+    institution: Mapped[Institution] = relationship(back_populates="academic_years")
+    periods: Mapped[list["AcademicPeriod"]] = relationship(
+        back_populates="academic_year", order_by="AcademicPeriod.order"
+    )
+    courses: Mapped[list["Course"]] = relationship(back_populates="academic_year")
+
+
+class AcademicPeriod(Base, TimestampMixin):
+    __tablename__ = "academic_periods"
+    __table_args__ = (UniqueConstraint("academic_year_id", "order"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    academic_year_id: Mapped[int] = mapped_column(ForeignKey("academic_years.id"))
+    name: Mapped[str] = mapped_column(String(100))
+    order: Mapped[int] = mapped_column(Integer)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+
+    academic_year: Mapped[AcademicYear] = relationship(back_populates="periods")
+
+
+class Grade(Base, TimestampMixin):
+    __tablename__ = "grades"
+    __table_args__ = (UniqueConstraint("institution_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id"))
+    name: Mapped[str] = mapped_column(String(100))
+    order: Mapped[int] = mapped_column(Integer)
+    active: Mapped[bool] = mapped_column(default=True)
+
+    institution: Mapped[Institution] = relationship(back_populates="grades")
+    courses: Mapped[list["Course"]] = relationship(back_populates="grade")
+
+
+class Course(Base, TimestampMixin):
+    __tablename__ = "courses"
+    __table_args__ = (UniqueConstraint("grade_id", "academic_year_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    grade_id: Mapped[int] = mapped_column(ForeignKey("grades.id"))
+    academic_year_id: Mapped[int] = mapped_column(ForeignKey("academic_years.id"))
+    name: Mapped[str] = mapped_column(String(100))
+    capacity: Mapped[int | None] = mapped_column(Integer, default=None)
+    active: Mapped[bool] = mapped_column(default=True)
+
+    grade: Mapped[Grade] = relationship(back_populates="courses")
+    academic_year: Mapped[AcademicYear] = relationship(back_populates="courses")
