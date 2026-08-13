@@ -85,7 +85,11 @@ async def get_report_download_url(
     if report is None or not await user_can_view_report(db, user, report):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Boletín no encontrado.")
 
-    url = await get_file_storage().generate_download_url(key=report.file_url)
+    url = await get_file_storage().generate_download_url(
+        key=report.file_url,
+        download_path="/api/v1/reports/download",
+        salt=REPORT_DOWNLOAD_SALT,
+    )
     return ReportDownloadResponse(url=url, expires_in=DEFAULT_DOWNLOAD_URL_TTL_SECONDS)
 
 

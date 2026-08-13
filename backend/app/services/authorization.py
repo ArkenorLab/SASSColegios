@@ -1,8 +1,11 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.enums import AlbumPrivacy, EventVisibility
 from app.db.models import (
+    Album,
     Enrollment,
+    Event,
     Permission,
     Report,
     RolePermission,
@@ -89,3 +92,80 @@ async def user_can_view_report(db: AsyncSession, user: User, report: Report) -> 
     if student is None:
         return False
     return await user_can_view_student(db, user, student)
+
+
+async def _guardian_has_child_in_courses(
+    db: AsyncSession, guardian_id: int, course_ids: list[int]
+) -> bool:
+    """Para contenido con visibilidad `CURSOS_ESPECIFICOS` (eventos/galería):
+
+    ¿el acudiente tiene al menos un hijo matriculado (no eliminado) en
+    alguno de esos cursos? Nunca se autoriza por "todos los padres", solo
+    por pertenencia real a un curso listado.
+    """
+    if not course_ids:
+        return False
+    stmt = (
+        select(Enrollment.id)
+        .join(Student, Student.id == Enrollment.student_id)
+        .join(StudentGuardian, StudentGuardian.student_id == Student.id)
+        .where(
+            StudentGuardian.guardian_id == guardian_id,
+            Enrollment.course_id.in_(course_ids),
+            Enrollment.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    return (await db.execute(stmt)).first() is not None
+
+
+async def user_can_view_event(db: AsyncSession, user: User, event: Event) -> bool:
+    """Personal (no PADRE) siempre ve todo. `PUBLICO` es visible para
+
+    cualquiera sin excepción — es justamente lo que significa "público", no
+    depende de tener un `Guardian` vinculado. `SOLO_PADRES` sí exige un
+    `Guardian` vinculado (un padre sin vincular todavía no cuenta como "un
+    padre" para este chequeo — mismo principio anti-BOLA que
+    `user_can_view_student`, ver el incidente de la Fase 5 en SECURITY.md).
+    `CURSOS_ESPECIFICOS` exige además un hijo matriculado en alguno de los
+    cursos listados.
+    """
+    if user.role.name != "PADRE":
+        return True
+
+    if event.visibility == EventVisibility.PUBLICO:
+        return True
+
+    guardian = await guardians_repo.get_by_user_id(db, user.id)
+    if guardian is None:
+        return False
+
+    if event.visibility == EventVisibility.SOLO_PADRES:
+        return True
+
+    course_ids = [c.course_id for c in event.courses]
+    return await _guardian_has_child_in_courses(db, guardian.id, course_ids)
+
+
+async def user_can_view_album(db: AsyncSession, user: User, album: Album) -> bool:
+    """Misma regla de visibilidad que `user_can_view_event`, aplicada a
+
+    álbumes de la galería — nunca fotos/videos de menores públicos por
+    defecto salvo que el álbum se marque `PUBLICO` explícitamente (decisión
+    aprobada en FASE 0 / sección 15 del requerimiento).
+    """
+    if user.role.name != "PADRE":
+        return True
+
+    if album.privacy == AlbumPrivacy.PUBLICO:
+        return True
+
+    guardian = await guardians_repo.get_by_user_id(db, user.id)
+    if guardian is None:
+        return False
+
+    if album.privacy == AlbumPrivacy.SOLO_PADRES:
+        return True
+
+    course_ids = [c.course_id for c in album.courses]
+    return await _guardian_has_child_in_courses(db, guardian.id, course_ids)

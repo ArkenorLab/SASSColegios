@@ -137,8 +137,8 @@ FASE 8   Mensualidades/Pagos/Cartera + política de mora  ✔ completada
 FASE 9   Boletines                                    ✔ completada
 FASE 10  Dashboard                                     ✔ completada
 FASE 11  Landing pública                               ✔ completada
-FASE 12  Eventos + Mensajería básica + Galería         ← este commit
-FASE 13  Testing exhaustivo (unit/integration/E2E)
+FASE 12  Eventos + Mensajería básica + Galería         ✔ completada
+FASE 13  Testing exhaustivo (unit/integration/E2E)      ← este commit
 FASE 14  Hardening de seguridad
 FASE 15  Docker de producción
 FASE 16  Despliegue en Oracle Cloud
