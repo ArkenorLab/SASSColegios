@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     Enrollment,
     Permission,
+    Report,
     RolePermission,
     Student,
     StudentGuardian,
@@ -74,6 +75,17 @@ async def user_can_view_charge(db: AsyncSession, user: User, charge: TuitionChar
     siempre a través del estudiante dueño de la mensualidad.
     """
     student = await db.get(Student, charge.student_id)
+    if student is None:
+        return False
+    return await user_can_view_student(db, user, student)
+
+
+async def user_can_view_report(db: AsyncSession, user: User, report: Report) -> bool:
+    """Misma primitiva anti-IDOR aplicada a un boletín: se resuelve siempre
+
+    a través del estudiante dueño del boletín.
+    """
+    student = await db.get(Student, report.student_id)
     if student is None:
         return False
     return await user_can_view_student(db, user, student)

@@ -31,6 +31,15 @@ async def get_academic_year_by_year(
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+async def get_period(
+    db: AsyncSession, academic_year_id: int, period_id: int
+) -> AcademicPeriod | None:
+    stmt = select(AcademicPeriod).where(
+        AcademicPeriod.academic_year_id == academic_year_id, AcademicPeriod.id == period_id
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
 async def list_periods(db: AsyncSession, academic_year_id: int) -> list[AcademicPeriod]:
     stmt = (
         select(AcademicPeriod)

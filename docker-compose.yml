@@ -12,6 +12,11 @@ services:
       - .env
     depends_on:
       - redis
+    volumes:
+      # Archivos (boletines, fotos...) en un volumen, nunca dentro de la
+      # imagen — ver app/infrastructure/storage.py. Interino hasta que la
+      # Fase 16 conecte Oracle Object Storage.
+      - happyface_storage:/app/storage
     networks:
       - happyface
 
@@ -43,3 +48,6 @@ services:
 networks:
   happyface:
     driver: bridge
+
+volumes:
+  happyface_storage:

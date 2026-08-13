@@ -23,6 +23,7 @@ COPY alembic.ini ./alembic.ini
 COPY migrations ./migrations
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x docker-entrypoint.sh \
+    && mkdir -p /app/storage \
     && useradd --create-home --uid 1000 happyface && chown -R happyface:happyface /app
 USER happyface
 EXPOSE 8000

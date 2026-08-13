@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     secret_key: str = "change-me-in-env"
     cors_origins_raw: str = Field(default="http://localhost:3000", alias="CORS_ORIGINS")
+    # Adaptador de storage local (ver app.infrastructure.storage) — interino
+    # hasta que la Fase 16 conecte Oracle Object Storage con credenciales reales.
+    storage_local_path: str = "/app/storage"
 
     @property
     def cors_origins(self) -> list[str]:

@@ -4,18 +4,13 @@ import secrets
 import pytest
 from httpx import AsyncClient
 
-from tests.factories import create_user, login
+from tests.factories import create_academic_year, create_user, login
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
 async def _setup_year_grade_course(client: AsyncClient) -> tuple[int, int]:
-    year = 5000 + secrets.randbelow(2000)
-    year_response = await client.post(
-        "/api/v1/academic-years",
-        json={"year": year, "start_date": f"{year}-01-15", "end_date": f"{year}-11-30"},
-    )
-    year_id = year_response.json()["id"]
+    year_id = (await create_academic_year(client))["id"]
 
     grade_response = await client.post(
         "/api/v1/grades", json={"name": f"Grado-{secrets.token_hex(4)}", "order": 1}
