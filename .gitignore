@@ -36,6 +36,7 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+.claude/
 
 # Uploaded media (nunca debe vivir en el repo; storage real va en Object Storage)
 storage/
