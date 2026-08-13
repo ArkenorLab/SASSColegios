@@ -5,6 +5,7 @@ from app.core.config import get_settings
 from app.core.tokens import generate_token
 
 REPORT_DOWNLOAD_SALT = "report-download"
+MEDIA_DOWNLOAD_SALT = "media-download"
 DEFAULT_DOWNLOAD_URL_TTL_SECONDS = 600
 
 
@@ -12,7 +13,12 @@ class FileStorage(Protocol):
     async def save(self, *, key: str, content: bytes) -> None: ...
     async def read(self, *, key: str) -> bytes: ...
     async def generate_download_url(
-        self, *, key: str, expires_in: int = DEFAULT_DOWNLOAD_URL_TTL_SECONDS
+        self,
+        *,
+        key: str,
+        download_path: str,
+        salt: str,
+        expires_in: int = DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
     ) -> str: ...
 
 
@@ -49,14 +55,21 @@ class LocalFileStorage:
         return path.read_bytes()
 
     async def generate_download_url(
-        self, *, key: str, expires_in: int = DEFAULT_DOWNLOAD_URL_TTL_SECONDS
+        self,
+        *,
+        key: str,
+        download_path: str,
+        salt: str,
+        expires_in: int = DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
     ) -> str:
         # URL temporal y firmada, nunca un path público directo al archivo —
         # ver SECURITY.md. El token es autocontenido: no hace falta ninguna
         # consulta a la base de datos para validarlo en el momento de la
         # descarga, igual que una URL prefirmada real de Object Storage.
-        token = generate_token({"key": key}, salt=REPORT_DOWNLOAD_SALT)
-        return f"/api/v1/reports/download/{token}"
+        # `salt` distingue el propósito del token (boletín vs. foto de
+        # galería) para que uno no sirva para descargar el otro.
+        token = generate_token({"key": key}, salt=salt)
+        return f"{download_path}/{token}"
 
 
 def get_file_storage() -> FileStorage:

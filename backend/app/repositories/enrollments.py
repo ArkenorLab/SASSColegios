@@ -69,6 +69,23 @@ async def search(
     return list(rows), total
 
 
+async def list_course_ids_for_guardian(db: AsyncSession, guardian_id: int) -> set[int]:
+    """Cursos donde el acudiente tiene al menos un hijo matriculado (no
+
+    eliminado) — usado para filtrar contenido con visibilidad
+    `CURSOS_ESPECIFICOS` (eventos/galería, Fase 12) sin hacer N+1 queries
+    por cada elemento de una lista.
+    """
+    stmt = (
+        select(Enrollment.course_id)
+        .join(Student, Student.id == Enrollment.student_id)
+        .join(StudentGuardian, StudentGuardian.student_id == Student.id)
+        .where(StudentGuardian.guardian_id == guardian_id, Enrollment.deleted_at.is_(None))
+        .distinct()
+    )
+    return {row[0] for row in (await db.execute(stmt)).all()}
+
+
 async def list_documents(db: AsyncSession, enrollment_id: int) -> list[EnrollmentDocument]:
     stmt = (
         select(EnrollmentDocument)

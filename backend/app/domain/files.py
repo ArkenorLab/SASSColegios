@@ -1,4 +1,5 @@
 MAX_REPORT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_PHOTO_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB — fotos de galería, un poco más grandes
 
 # "Números mágicos" de cada formato — se valida el contenido real del
 # archivo, nunca el Content-Type ni la extensión que declara el cliente
@@ -8,6 +9,7 @@ _MAGIC_BYTES: dict[bytes, str] = {
     b"\xff\xd8\xff": "image/jpeg",
     b"\x89PNG\r\n\x1a\n": "image/png",
 }
+_PHOTO_CONTENT_TYPES = {"image/jpeg", "image/png"}
 
 
 class InvalidFileError(Exception):
@@ -21,14 +23,31 @@ def detect_content_type(content: bytes) -> str:
     raise InvalidFileError("Tipo de archivo no permitido (solo PDF, JPG o PNG).")
 
 
+def _validate_size(content: bytes, max_size_bytes: int) -> None:
+    if not content:
+        raise InvalidFileError("El archivo está vacío.")
+    if len(content) > max_size_bytes:
+        limit_mb = max_size_bytes // (1024 * 1024)
+        raise InvalidFileError(f"El archivo supera el tamaño máximo permitido ({limit_mb} MB).")
+
+
 def validate_report_file(content: bytes) -> str:
     """Valida tamaño y firma real del archivo. Devuelve el content-type
 
     detectado si es válido.
     """
-    if not content:
-        raise InvalidFileError("El archivo está vacío.")
-    if len(content) > MAX_REPORT_SIZE_BYTES:
-        limit_mb = MAX_REPORT_SIZE_BYTES // (1024 * 1024)
-        raise InvalidFileError(f"El archivo supera el tamaño máximo permitido ({limit_mb} MB).")
+    _validate_size(content, MAX_REPORT_SIZE_BYTES)
     return detect_content_type(content)
+
+
+def validate_photo_file(content: bytes) -> str:
+    """Igual que `validate_report_file` pero solo para fotos de galería
+
+    (JPG/PNG, nunca PDF) — el video queda fuera de esta fase (Fase 12,
+    galería "básica"), ver CHANGELOG.md.
+    """
+    _validate_size(content, MAX_PHOTO_SIZE_BYTES)
+    content_type = detect_content_type(content)
+    if content_type not in _PHOTO_CONTENT_TYPES:
+        raise InvalidFileError("Tipo de archivo no permitido (solo JPG o PNG).")
+    return content_type

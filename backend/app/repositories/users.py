@@ -2,11 +2,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import User
+from app.db.models import Role, User
 
 
 async def get_by_id(db: AsyncSession, user_id: int) -> User | None:
     return (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+
+
+async def list_ids_by_role_name(db: AsyncSession, institution_id: int, role_name: str) -> list[int]:
+    stmt = (
+        select(User.id)
+        .join(Role, Role.id == User.role_id)
+        .where(User.institution_id == institution_id, Role.name == role_name)
+    )
+    return [row[0] for row in (await db.execute(stmt)).all()]
 
 
 async def get_by_id_with_role(db: AsyncSession, user_id: int) -> User | None:
