@@ -165,8 +165,8 @@ FASE 11  Landing pública                               ✔ completada
 FASE 12  Eventos + Mensajería básica + Galería         ✔ completada
 FASE 13  Testing exhaustivo (unit/integration/E2E)      ✔ completada
 FASE 14  Hardening de seguridad                         ✔ completada
-FASE 15  Docker de producción                           ← este commit
-FASE 16  Despliegue en Oracle Cloud
+FASE 15  Docker de producción                           ✔ completada
+FASE 16  Despliegue en Oracle Cloud                     ← este commit
 FASE 17  Monitoring + Backups verificados
 ```
 
