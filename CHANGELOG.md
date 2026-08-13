@@ -235,6 +235,35 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     roles/auditoría sin endpoint todavía, E2E no committeado para estas
     pantallas, paginación real pendiente en listados grandes) — ver
     progress.md, sección "Qué queda fuera, todavía".
+- Fase 19 — Usuarios, roles y auditoría: resuelve el hueco operativo real
+  documentado en API.md tras la Fase 14 — no había ninguna forma de que un
+  Director gestionara otras cuentas ni consultara la auditoría salvo por
+  acceso directo a la base.
+  - Backend: `POST /api/v1/users/invite` (solo DIRECTOR/DOCENTE — PADRE
+    sigue teniendo su propio flujo vía `Guardian`, ESTUDIANTE sin flujo de
+    alta todavía), `POST /api/v1/auth/activate-staff-account` (mismo
+    principio que la activación de acudientes: la persona define su propia
+    contraseña con un enlace de un solo uso, nunca una temporal — token
+    firmado con un salt distinto para que no sirva para el otro flujo),
+    `GET /api/v1/users`, `POST /api/v1/users/{id}/status` (bloquea
+    explícitamente que un Director se auto-desactive por accidente),
+    `GET /api/v1/roles` (con sus permisos), `GET /api/v1/audit-logs`
+    (paginado, filtrable). Los permisos `users:manage`/`audit:read` ya
+    existían en `scripts/seed.py` desde la Fase 4 — no hizo falta reseed.
+  - Frontend: `/admin/usuarios`, `/admin/auditoria`, y `/activar-cuenta` —
+    esta última tampoco existía para acudientes hasta ahora (ese flujo
+    solo se había probado contra la API directamente). Como el token de
+    acudiente y el de personal usan salts distintos y no hay forma de
+    saber cuál es solo mirando el token, la página intenta primero
+    `/activate-account` y reintenta con `/activate-staff-account` si el
+    backend lo rechaza.
+  - Validado en un navegador real: invitar un docente → extraer el token
+    real de los logs de desarrollo del backend → activar la cuenta →
+    login exitoso redirigido a `/portal` → los eventos
+    `staff_account_invited`/`staff_account_activated` visibles en
+    `/admin/auditoria` con el email real.
+  - 13 tests nuevos, 164/164 tests de backend pasando (dos corridas
+    consecutivas), lint/type-check/build limpios en el frontend.
 
 ### Fixed
 

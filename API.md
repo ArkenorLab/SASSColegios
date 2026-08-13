@@ -163,24 +163,31 @@ alcance:
 | GET | `/api/v1/albums/{id}/media/{media_id}/download-url` | URL de descarga firmada, mismo patrón que boletines pero con su propio salt (`MEDIA_DOWNLOAD_SALT`) — un token de galería no sirve para descargar un boletín ni viceversa. |
 | GET | `/api/v1/media/download/{token}` | Descarga real. Sin sesión/cookie a propósito, igual que boletines. |
 
+Usuarios, roles y auditoría (`users:manage`/`audit:read` — Fase 19, ambos
+permisos reservados a DIRECTOR desde la Fase 4; resuelve el hueco operativo
+que quedó documentado tras la Fase 14 — ver CHANGELOG.md):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/v1/users/invite` | Invita una cuenta DIRECTOR o DOCENTE por correo. Nunca PADRE (tiene su propio flujo vía `Guardian`) ni ESTUDIANTE. Enlace de activación de un solo uso (48h), nunca una contraseña temporal. |
+| POST | `/api/v1/auth/activate-staff-account` | Equivalente a `/auth/activate-account` pero para estas cuentas — token firmado con un salt distinto (`staff-account-activation`), un token de acudiente nunca sirve aquí ni viceversa. |
+| GET | `/api/v1/users` | Lista paginada de la institución. |
+| POST | `/api/v1/users/{id}/status` | Activar/desactivar/bloquear. `400` si el Director intenta cambiar el estado de su propia cuenta (evita que se deje sin acceso por accidente). |
+| GET | `/api/v1/roles` | Roles con sus permisos. Solo lectura — cambiar qué permisos tiene un rol sigue siendo editar `scripts/seed.py` y correr el seed de nuevo. |
+| GET | `/api/v1/audit-logs` | Lista paginada, filtrable por `action`/`resource_type`. |
+
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/users  /roles  /permissions  /audit-logs  /settings                                                       (sin fase asignada — ver nota)
+/api/v1/settings                                                                                                  (sin fase asignada)
 ```
 
 Este archivo se actualiza a medida que cada grupo de endpoints se implementa
 realmente — no adelantar aquí contratos que todavía no existen en el código.
 
-**Nota (detectado en la Fase 14)**: este grupo estaba etiquetado como "Fase
-14" desde la planeación original de FASE 0, pero el roadmap real de
-ARCHITECTURE.md define la Fase 14 como hardening de seguridad (una revisión,
-no una fase de features nuevas) — las dos planeaciones nunca se
-reconciliaron. Hoy no existe ningún endpoint para que un Director gestione
-otras cuentas (crear un segundo Director/Docente, revisar el log de
-auditoría, editar configuración institucional más allá de lo que ya cubre
-`app.repositories.settings`) salvo `scripts/seed.py`. Es un hueco operativo
-real, no solo documental — se deja explícitamente sin fase asignada en vez
-de fingir que ya tiene un lugar en el roadmap; hay que decidir en qué fase
-se construye antes de asumir que el roadmap restante (15-17) cierra el
-proyecto.
+**Nota**: gestión de usuarios/roles/auditoría (antes en este mismo bloque,
+sin fase asignada desde la Fase 14) ya está implementada — ver la tabla de
+arriba. Queda pendiente, todavía sin fase asignada, un endpoint para editar
+configuración institucional más allá de lo que ya cubre
+`app.repositories.settings` internamente (política de mora, etc., hoy solo
+editable directamente en la base de datos).
