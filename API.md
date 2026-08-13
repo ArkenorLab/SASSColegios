@@ -77,8 +77,8 @@ Matrículas (`enrollments:read`/`enrollments:write`):
 | GET | `/api/v1/enrollments/{id}` | Detalle. Mismo anti-IDOR que estudiantes (`404`, no `403`). |
 | POST | `/api/v1/enrollments/{id}/status` | Cambiar de estado (`app.domain.enrollments`); confirmar como `MATRICULADO` también avanza al estudiante de `PREINSCRITO` a `MATRICULADO`. |
 | GET | `/api/v1/enrollments/{id}/documents` | Checklist de documentos de esa matrícula. |
-| POST | `/api/v1/enrollments/{id}/documents/{document_type_id}/status` | Cambiar el estado de un documento (`PENDIENTE`/`SUBIDO`/`APROBADO`/`RECHAZADO`). La subida real del archivo llega en la Fase 9 (Object Storage) — hoy solo se rastrea el estado. |
-| GET | `/api/v1/students/{id}/charges` | Estado de cuenta del estudiante: todas sus mensualidades con saldo y estado ya calculados. | `payments:read` (+ anti-IDOR) |
+| POST | `/api/v1/enrollments/{id}/documents/{document_type_id}/status` | Cambiar el estado de un documento (`PENDIENTE`/`SUBIDO`/`APROBADO`/`RECHAZADO`). La subida real del archivo asociado (no solo el estado) queda para cuando la matrícula lo requiera explícitamente — hoy los boletines (Fase 9) ya suben archivos reales; documentos de matrícula reutilizan el mismo storage cuando haga falta. |
+| GET | `/api/v1/students/{id}/enrollments` | Historial de matrículas del estudiante, una por año académico. Mismo anti-IDOR que estudiantes. |
 
 Mensualidades/Pagos/Cartera (`payments:read`/`payments:write`/`payments:void`
 — política de mora: solo aviso, sin bloqueo automático, ver decisión
@@ -95,11 +95,21 @@ aprobada en ARCHITECTURE.md):
 | POST | `/api/v1/charges/{id}/adjustments` | Agregar descuento o recargo (monto fijo XOR porcentaje, nunca ambos). |
 | POST | `/api/v1/charges/{id}/cancel` | Anular la mensualidad completa (requiere motivo). `400` si ya está pagada. |
 | POST | `/api/v1/charges/refresh-overdue` | Recalcula el estado de todas las mensualidades abiertas de la institución (ej. `PENDIENTE`→`VENCIDA` al pasar el periodo de gracia). Sin scheduler todavía — se dispara a mano hasta la Fase 17. |
+| GET | `/api/v1/students/{id}/charges` | Estado de cuenta del estudiante: todas sus mensualidades con `balance`/`paid`/estado ya calculados. Mismo anti-IDOR que estudiantes/matrículas. |
+
+Boletines (`reports:read`/`reports:write` — Fase 9, storage local en volumen Docker
+hoy, adaptador `FileStorage` listo para Oracle Object Storage en Fase 16):
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/api/v1/reports` (multipart) | Sube un boletín (`student_id`/`academic_year_id`/`academic_period_id` + `file`). Valida tamaño (máx. 10MB) y contenido real por magic bytes (PDF/JPEG/PNG, no solo extensión/MIME declarado). Si ya existe boletín para esa combinación, crea una nueva versión — nunca sobreescribe. |
+| GET | `/api/v1/reports/{id}/download-url` | Emite una URL de descarga firmada y de corta duración (10 min por defecto) tras validar autorización (mismo anti-IDOR: `404`, no `403`). |
+| GET | `/api/v1/reports/download/{token}` | Descarga el archivo real. Sin sesión/cookie a propósito — la autorización ya se validó al emitir la URL; el token firmado (HMAC, con expiración) es la única credencial, igual que una URL prefirmada de Object Storage. |
+| GET | `/api/v1/students/{id}/reports` | Historial de boletines del estudiante, todas las versiones. Mismo anti-IDOR que estudiantes. |
 
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/reports          (boletines)                                                                              (Fase 9)
 /api/v1/events                                                                                                    (Fase 12)
 /api/v1/conversations    + /conversations/{id}/messages                                                           (Fase 12)
 /api/v1/albums           + /albums/{id}/media                                                                     (Fase 12)

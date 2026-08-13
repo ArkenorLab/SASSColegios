@@ -105,8 +105,8 @@ FASE 5   Estudiantes                                  ✔ completada
 FASE 6   Padres/Acudientes                             ✔ completada
 FASE 7   Grados/Cursos/Año académico + Matrículas + documentos  ✔ completada
 FASE 8   Mensualidades/Pagos/Cartera + política de mora  ✔ completada
-FASE 9   Boletines                                    ← este commit
-FASE 10  Dashboard
+FASE 9   Boletines                                    ✔ completada
+FASE 10  Dashboard                                     ← este commit
 FASE 11  Landing pública
 FASE 12  Eventos + Mensajería básica + Galería
 FASE 13  Testing exhaustivo (unit/integration/E2E)

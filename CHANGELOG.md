@@ -62,6 +62,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   periodo de gracia configurable), nunca bloquea nada automáticamente. Saldo
   y estado siempre se recalculan a partir de los pagos/ajustes reales, nunca
   se guardan como un número aparte que se pueda desincronizar.
+- Fase 9 — Boletines: abstracción `FileStorage` (Protocol) con adaptador
+  `LocalFileStorage` de desarrollo (volumen Docker dedicado, `_resolve()`
+  a prueba de path traversal) — interina hasta cablear Oracle Object
+  Storage en la Fase 16 sin tocar el resto del código. Subida de boletines
+  (`POST /reports`, multipart) con validación real de contenido por magic
+  bytes (PDF/JPEG/PNG, nunca solo extensión/MIME declarado) y tamaño máximo
+  (10MB). Cada boletín nuevo para la misma combinación estudiante+año+periodo
+  crea una versión nueva, nunca sobreescribe la anterior. Descarga vía URL
+  firmada de corta duración (`GET /reports/{id}/download-url` →
+  `GET /reports/download/{token}`, sin sesión/cookie en el segundo paso a
+  propósito, igual que una URL prefirmada real de Object Storage — la
+  autorización ya se validó al emitir el token). Mismo anti-IDOR que el
+  resto del dominio (`user_can_view_report`, `404` no `403`).
 
 ### Fixed
 
@@ -78,3 +91,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   creado vía `billing_repo.get_charge` (que sí precarga esas relaciones)
   antes de serializarlo — mismo patrón que ya usaba `enrollments` para sus
   documentos.
+- Fases 7-9: varios archivos de test dibujaban el `year` de un año académico
+  al azar de rangos parcialmente superpuestos dentro del mismo espacio
+  compartido (2000-9999, límite del schema) sobre una base de datos de
+  desarrollo/CI que persiste entre corridas, causando colisiones (`409`)
+  intermitentes tras muchas ejecuciones repetidas. Corrección definitiva (no
+  solo ampliar el rango otra vez): helper único `create_academic_year()` en
+  `tests/factories.py` que reintenta ante un `409` en vez de asumir que el
+  año elegido siempre está libre; todos los archivos de test afectados ahora
+  lo usan en lugar de generar el año inline. Verificado con dos corridas
+  completas consecutivas de la suite (101/101 en ambas).

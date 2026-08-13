@@ -44,3 +44,26 @@ async def login(client: AsyncClient, user: User, password: str) -> None:
         "/api/v1/auth/login", json={"email": user.email, "password": password}
     )
     assert response.status_code == 200, response.text
+
+
+async def create_academic_year(client: AsyncClient, **overrides: object) -> dict:
+    """Crea un año académico con un `year` aleatorio, reintentando ante un
+
+    409 por colisión — la base de dev/CI persiste entre corridas y varios
+    archivos de test dibujan del mismo rango (2000-9999, límite del schema),
+    así que una colisión ocasional es esperable, no un bug.
+    """
+    for _ in range(10):
+        year = 2000 + secrets.randbelow(8000)
+        payload: dict[str, object] = {
+            "year": year,
+            "start_date": f"{year}-01-15",
+            "end_date": f"{year}-11-30",
+        }
+        payload.update(overrides)
+        response = await client.post("/api/v1/academic-years", json=payload)
+        if response.status_code == 409:
+            continue
+        assert response.status_code == 201, response.text
+        return response.json()
+    raise RuntimeError("No se pudo crear un año académico único tras varios intentos.")
