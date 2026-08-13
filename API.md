@@ -22,13 +22,26 @@ endpoints de auth y de descarga de archivos.
 Autenticación: cookie `session_id` (httpOnly, `Secure` fuera de desarrollo,
 `SameSite=Lax`) respaldada por una sesión opaca en Redis — nunca JWT en el
 navegador (ver ARCHITECTURE.md). RBAC: `app.core.deps.require_permission(code)`
-evalúa el permiso del rol contra la base de datos en cada request; el primer
-endpoint de negocio que lo consume es Estudiantes (Fase 5).
+evalúa el permiso del rol contra la base de datos en cada request.
+
+| Método | Ruta | Descripción | Permiso |
+|---|---|---|---|
+| POST | `/api/v1/students` | Crear estudiante (arranca en estado `PREINSCRITO`). | `students:write` |
+| GET | `/api/v1/students` | Buscar/listar, paginado. Filtros: `q` (nombre/documento), `status`, `min_age`, `max_age`. Un acudiente solo ve a sus hijos. | `students:read` |
+| GET | `/api/v1/students/{id}` | Detalle (incluye edad calculada). `404` si no existe **o** si el acudiente no está vinculado — nunca `403`, para no confirmar que el recurso existe. | `students:read` |
+| PATCH | `/api/v1/students/{id}` | Editar datos (no el estado). | `students:write` |
+| POST | `/api/v1/students/{id}/status` | Cambiar de estado según la máquina de estados (`app.domain.students`); `400` si la transición no es válida. | `students:write` |
+| DELETE | `/api/v1/students/{id}` | Soft delete — solo permitido si el estudiante sigue en `PREINSCRITO` (sin historial). | `students:write` |
+
+`students:read` lo tienen tanto Director como Padre; la diferencia de alcance
+(todos los estudiantes vs. solo los hijos vinculados) la decide
+`user_can_view_student`/el filtro de `guardian_id` en
+`app.services.authorization` — nunca el permiso por sí solo.
 
 ## Grupos de endpoints planeados (se implementan por fase)
 
 ```text
-/api/v1/students         + /students/{id}/guardians                                                              (Fase 5)
+/api/v1/students/{id}/guardians                                                                                  (Fase 6)
 /api/v1/guardians                                                                                                 (Fase 6)
 /api/v1/grades  /courses  /academic-years  /academic-periods                                                     (Fase 7)
 /api/v1/enrollments      + /enrollments/{id}/documents                                                            (Fase 7)

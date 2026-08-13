@@ -54,9 +54,24 @@ de producción real.
   sesión en logout y en cambio/reseteo de contraseña, bloqueo de cuenta tras
   intentos fallidos, RBAC (`app.core.deps.require_permission`) evaluado en
   cada request, auditoría de login/logout/cambio de contraseña.
-- **Pendiente**: la fila de IDOR/BOLA se vuelve concreta recién en la Fase 5
-  (Estudiantes) — es el primer recurso protegido cuya pertenencia real hay
-  que validar; file upload/Object Storage llega en la Fase 9.
+- **Implementado (Fase 5)**: IDOR/BOLA concreto en `/students/{id}` — ver
+  `app.services.authorization.user_can_view_student`. Un acudiente sin
+  vínculo recibe `404` (no `403`, para no confirmar que el recurso existe).
+- **Pendiente**: file upload/Object Storage llega en la Fase 9.
+
+### Incidente detectado en la Fase 5 (corregido antes de mergear)
+
+La primera versión de `user_can_view_student` decidía el alcance por
+"¿existe un `Guardian` vinculado a este `user_id`?" en vez de por el ROL de
+la cuenta. Resultado: una cuenta con rol PADRE que **todavía no** tenía un
+`Guardian` vinculado (el caso normal antes de que la Fase 6 termine de
+asociarlo) caía en la rama "no es acudiente → acceso total", exactamente al
+revés de lo que se buscaba. Los tests de integración (`test_padre_cannot_
+view_unrelated_student_by_id`, `test_padre_without_linked_children_sees_
+empty_list`) lo detectaron antes de mergear a `develop`. Corrección: la
+decisión ahora se toma por `user.role.name`, y solo dentro de la rama PADRE
+se resuelve el `Guardian` — si no existe, el resultado es "sin acceso", no
+"acceso total". Ver el commit de la Fase 5 para el diff completo.
 
 ## Reglas operativas
 

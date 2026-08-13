@@ -27,7 +27,10 @@ async def get_current_user(
     if session_data is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sesión inválida o expirada.")
 
-    user = await users_repo.get_by_id(db, session_data["user_id"])
+    # Con el rol precargado: casi todo lo que consume `get_current_user`
+    # aguas abajo (scoping por rol, RBAC) lo necesita, y no hacerlo así
+    # produce un `MissingGreenlet` en cuanto algo lea `user.role` más tarde.
+    user = await users_repo.get_by_id_with_role(db, session_data["user_id"])
     # Revalidar el estado contra la DB en cada request (no solo confiar en la
     # sesión de Redis): una cuenta bloqueada/desactivada pierde acceso de
     # inmediato, no cuando la sesión expire por su cuenta.

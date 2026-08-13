@@ -1,7 +1,8 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Permission, RolePermission
+from app.db.models import Permission, RolePermission, Student, StudentGuardian, User
+from app.repositories import guardians as guardians_repo
 
 
 async def role_has_permission(db: AsyncSession, role_id: int, code: str) -> bool:
@@ -18,3 +19,31 @@ async def role_has_permission(db: AsyncSession, role_id: int, code: str) -> bool
     )
     result = await db.execute(stmt)
     return result.first() is not None
+
+
+async def user_can_view_student(db: AsyncSession, user: User, student: Student) -> bool:
+    """Primitiva anti-IDOR/BOLA (sección 19 del requerimiento).
+
+    La decisión se toma por el ROL de la cuenta, nunca por si por casualidad
+    existe (o no) un registro de `Guardian` vinculado — un padre sin
+    `Guardian` todavía vinculado (por ejemplo, antes de que la Fase 6 termine
+    de asociarlo) debe quedar SIN acceso, no con acceso total: lo contrario
+    sería exactamente el bug de autorización que esta función existe para
+    evitar.
+
+    Roles de personal (hoy: Director) ya pasaron el permiso RBAC de
+    `students:read` y pueden ver cualquier estudiante de su institución. Un
+    acudiente (PADRE) solo puede ver a sus hijos, verificado contra
+    `student_guardians` — nunca confiando en el `id` de la URL.
+    """
+    if user.role.name != "PADRE":
+        return True
+
+    guardian = await guardians_repo.get_by_user_id(db, user.id)
+    if guardian is None:
+        return False
+
+    stmt = select(StudentGuardian.id).where(
+        StudentGuardian.student_id == student.id, StudentGuardian.guardian_id == guardian.id
+    )
+    return (await db.execute(stmt)).first() is not None
