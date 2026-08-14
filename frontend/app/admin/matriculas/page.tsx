@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
-import { Badge, EmptyState, LinkButton, PageHeader, Select, Spinner, Table, Td, Th } from "@/components/ui";
+import { Badge, EmptyState, LinkButton, PageHeader, Pagination, Select, Spinner, Table, Td, Th } from "@/components/ui";
 import {
   ApiError,
   listAcademicYears,
@@ -14,6 +14,7 @@ import {
   type CoursePublic,
   type EnrollmentPublic,
   type EnrollmentStatus,
+  type PageMeta,
   type StudentListItem,
 } from "@/lib/api";
 
@@ -24,6 +25,8 @@ export default function EnrollmentsPage() {
   const [yearId, setYearId] = useState<number | "">("");
   const [status, setStatus] = useState<EnrollmentStatus | "">("");
   const [items, setItems] = useState<EnrollmentPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [courses, setCourses] = useState<Record<number, CoursePublic>>({});
   const [students, setStudents] = useState<Record<number, StudentListItem>>({});
   const [error, setError] = useState<string | null>(null);
@@ -43,16 +46,20 @@ export default function EnrollmentsPage() {
     listEnrollments({
       academic_year_id: yearId || undefined,
       status: status || undefined,
+      page,
       page_size: 100,
     })
-      .then((page) => setItems(page.items))
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la lista."));
     if (yearId) {
       listCourses({ academic_year_id: yearId }).then((data) =>
         setCourses(Object.fromEntries(data.map((c) => [c.id, c]))),
       );
     }
-  }, [yearId, status]);
+  }, [yearId, status, page]);
 
   return (
     <AdminShell>
@@ -62,7 +69,14 @@ export default function EnrollmentsPage() {
       />
 
       <div className="mt-4 flex flex-wrap gap-3">
-        <Select value={yearId} onChange={(e) => setYearId(e.target.value ? Number(e.target.value) : "")} className="max-w-[10rem]">
+        <Select
+          value={yearId}
+          onChange={(e) => {
+            setYearId(e.target.value ? Number(e.target.value) : "");
+            setPage(1);
+          }}
+          className="max-w-[10rem]"
+        >
           <option value="">Todos los años</option>
           {years.map((y) => (
             <option key={y.id} value={y.id}>
@@ -70,7 +84,14 @@ export default function EnrollmentsPage() {
             </option>
           ))}
         </Select>
-        <Select value={status} onChange={(e) => setStatus(e.target.value as EnrollmentStatus | "")} className="max-w-xs">
+        <Select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as EnrollmentStatus | "");
+            setPage(1);
+          }}
+          className="max-w-xs"
+        >
           <option value="">Todos los estados</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -117,6 +138,7 @@ export default function EnrollmentsPage() {
             </tbody>
           </Table>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );

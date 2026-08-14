@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
+import { StudentPicker } from "@/components/StudentPicker";
 import {
   Alert,
   Badge,
@@ -12,6 +13,7 @@ import {
   Field,
   Input,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
   Table,
@@ -27,8 +29,8 @@ import {
   listCharges,
   listPaymentConcepts,
   listStudentEnrollments,
-  listStudents,
   refreshOverdueCharges,
+  type PageMeta,
   type PaymentConceptPublic,
   type StudentListItem,
   type TuitionChargePublic,
@@ -38,28 +40,31 @@ import {
 const STATUSES: TuitionChargeStatus[] = ["PENDIENTE", "PARCIAL", "PAGADA", "VENCIDA", "ANULADA"];
 
 function NewChargeForm({ onCreated }: { onCreated: () => void }) {
-  const [students, setStudents] = useState<StudentListItem[]>([]);
   const [concepts, setConcepts] = useState<PaymentConceptPublic[]>([]);
-  const [studentId, setStudentId] = useState("");
+  const [student, setStudent] = useState<StudentListItem | null>(null);
   const [enrollments, setEnrollments] = useState<{ id: number; academic_year_id: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listStudents({ page_size: 100 }).then((page) => setStudents(page.items));
     listPaymentConcepts().then(setConcepts);
   }, []);
 
   useEffect(() => {
-    if (studentId) listStudentEnrollments(Number(studentId)).then(setEnrollments);
-  }, [studentId]);
+    const request = student ? listStudentEnrollments(student.id) : Promise.resolve([]);
+    request.then(setEnrollments);
+  }, [student]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    if (!student) {
+      setError("Selecciona un estudiante.");
+      return;
+    }
     const form = new FormData(event.currentTarget);
     try {
       await createCharge({
-        student_id: Number(studentId),
+        student_id: student.id,
         enrollment_id: Number(form.get("enrollment_id")),
         concept_id: Number(form.get("concept_id")),
         period_label: String(form.get("period_label")),
@@ -68,7 +73,7 @@ function NewChargeForm({ onCreated }: { onCreated: () => void }) {
         due_date: String(form.get("due_date")),
       });
       (event.target as HTMLFormElement).reset();
-      setStudentId("");
+      setStudent(null);
       onCreated();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear la mensualidad.");
@@ -80,16 +85,7 @@ function NewChargeForm({ onCreated }: { onCreated: () => void }) {
       <h2 className="font-semibold text-gray-900">Generar mensualidad</h2>
       <form onSubmit={handleSubmit} className="mt-3 grid grid-cols-2 gap-3">
         <Field label="Estudiante">
-          <Select value={studentId} onChange={(e) => setStudentId(e.target.value)} required>
-            <option value="" disabled>
-              Seleccionar...
-            </option>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.first_name} {s.last_name}
-              </option>
-            ))}
-          </Select>
+          <StudentPicker onSelect={setStudent} required />
         </Field>
         <Field label="Matrícula">
           <Select name="enrollment_id" required defaultValue="" disabled={enrollments.length === 0}>
@@ -176,18 +172,23 @@ function NewConceptForm({ onCreated }: { onCreated: () => void }) {
 
 export default function BillingPage() {
   const [items, setItems] = useState<TuitionChargePublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [status, setStatus] = useState<TuitionChargeStatus | "">("");
   const [error, setError] = useState<string | null>(null);
   const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
   const [showForms, setShowForms] = useState(false);
 
   function reload() {
-    listCharges({ status: status || undefined, page_size: 50 })
-      .then((page) => setItems(page.items))
+    listCharges({ status: status || undefined, page, page_size: 50 })
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la cartera."));
   }
 
-  useEffect(reload, [status]);
+  useEffect(reload, [status, page]);
 
   async function handleRefreshOverdue() {
     const result = await refreshOverdueCharges();
@@ -224,7 +225,14 @@ export default function BillingPage() {
       )}
 
       <div className="mt-4">
-        <Select value={status} onChange={(e) => setStatus(e.target.value as TuitionChargeStatus | "")} className="max-w-xs">
+        <Select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as TuitionChargeStatus | "");
+            setPage(1);
+          }}
+          className="max-w-xs"
+        >
           <option value="">Todos los estados</option>
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -279,6 +287,7 @@ export default function BillingPage() {
             </tbody>
           </Table>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );
