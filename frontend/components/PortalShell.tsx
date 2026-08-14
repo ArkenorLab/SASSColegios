@@ -33,12 +33,14 @@ export function PortalShell({ children }: { children: ReactNode }) {
     router.push("/login");
   }
 
+  const { institution } = state.user;
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <Link href="/portal">
-            <Logo />
+            <Logo name={institution.name} logoUrl={institution.logo_url} primaryColor={institution.primary_color} />
           </Link>
           <nav className="flex items-center gap-4">
             {NAV_ITEMS.map((item) => {
@@ -49,9 +51,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
                   href={item.href}
                   className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
                     active
-                      ? "bg-brand-turquoise-600 text-white"
+                      ? institution.primary_color
+                        ? "text-white"
+                        : "bg-brand-turquoise-600 text-white"
                       : "text-gray-700 hover:bg-brand-turquoise-50"
                   }`}
+                  style={active && institution.primary_color ? { backgroundColor: institution.primary_color } : undefined}
                 >
                   {item.label}
                 </Link>

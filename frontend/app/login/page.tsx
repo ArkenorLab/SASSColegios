@@ -102,6 +102,9 @@ function LoginForm() {
         <Link href="/recuperar-contrasena" className="text-center text-sm text-gray-600 hover:underline">
           ¿Olvidaste tu contraseña?
         </Link>
+        <Link href="/registro" className="text-center text-sm text-gray-600 hover:underline">
+          ¿Tenés una institución? Regístrala
+        </Link>
       </form>
     </main>
   );
