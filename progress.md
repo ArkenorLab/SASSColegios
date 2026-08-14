@@ -1,5 +1,6 @@
-# Progreso — UI completa (Fase 18), Usuarios/Roles/Auditoría (Fase 19)
-# y Edición de permisos por rol (Fase 20)
+# Progreso — UI completa (Fase 18), Usuarios/Roles/Auditoría (Fase 19),
+# Edición de permisos por rol (Fase 20) y Recuperación/cambio de
+# contraseña (Fase 21)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -242,3 +243,72 @@ los tests.
   de Playwright committeado (esta fase también se validó con un script
   ad-hoc, no committeado), optimización de `useCurrentUser()`, paginación
   real en listados grandes.
+
+## Fase 21 — Recuperación/cambio de contraseña (UI)
+
+No resuelve un pendiente de la lista de arriba — es un hueco distinto,
+encontrado al auditar si "ya estaban todas las vistas de la aplicación".
+El backend tenía desde la Fase 4 tres endpoints
+(`forgot-password`/`reset-password`/`change-password`) sin ninguna
+pantalla. Ningún checklist de las Fases 18/19/20 lo marcó como pendiente
+porque esas fases se enfocaron en pantallas de negocio, no en el flujo de
+autenticación. Síntoma concreto: `/login` no dejaba avanzar a un usuario
+con `must_change_password: true` — solo mostraba un mensaje pidiéndole
+contactar al Director, con un comentario en el propio código anunciando
+que esto era un placeholder a reemplazar.
+
+### Backend
+
+Sin cambios — los 3 endpoints, sus schemas y sus tests ya existían desde
+la Fase 4 y ya estaban cubiertos (`test_auth.py`). Se corrigió sí una
+imprecisión encontrada en `API.md`: describía el token de
+`reset-password` como "de un solo uso", pero es un JWT firmado stateless
+que no se marca como usado en BD/Redis — un mismo token es válido varias
+veces dentro de la hora de vigencia. El frontend nuevo respeta esto: solo
+comunica "inválido o venció", nunca "ya fue usado" (ese mensaje no tiene
+respaldo real en el backend).
+
+### Frontend
+
+- `/recuperar-contrasena` — pide el correo, siempre muestra el mensaje
+  genérico anti-enumeración que ya devolvía el backend (nunca un estado
+  distinto según si el correo existe).
+- `/restablecer-contrasena` — mismo patrón que `/activar-cuenta`: token
+  precargado desde la URL vía `useSearchParams`, editable, nueva
+  contraseña + confirmación.
+- `/cambiar-contrasena` — requiere sesión activa (`useCurrentUser()`,
+  mismo guard que usan `AdminShell`/`PortalShell`). Es también el destino
+  real del cambio obligatorio: `/login` ahora redirige aquí
+  (`?forced=1`) en vez de bloquear con un mensaje de error.
+- `/login` — nuevo link "¿Olvidaste tu contraseña?", y soporte para
+  mostrar un aviso de éxito (`?notice=...`) tras restablecer/cambiar la
+  contraseña. El aviso reusa el `message` que devuelve la propia API en
+  vez de un texto hardcodeado en el frontend.
+- Link "Cambiar contraseña" agregado en `AdminShell` y `PortalShell`,
+  junto a "Cerrar sesión", para el caso voluntario (no forzado).
+
+### Validado en un navegador real
+
+Contra el stack completo en Docker, de punta a punta: pedir recuperación
+con el correo del Director → extraer el token real del log de desarrollo
+del backend (mismo mecanismo que las Fases 18/19 usaron para tokens de
+activación) → intentar restablecer con un token inventado (confirma `400`
+real y el mensaje real, no uno genérico) → restablecer con el token real
+→ cae en `/login` con el aviso de éxito (mensaje real de la API) → login
+con la contraseña nueva, llega a `/admin` → cambiarla de nuevo
+voluntariamente desde el link del panel → cae en `/login` con aviso →
+confirmar que la sesión vieja quedó invalidada (login de nuevo requerido,
+no una sesión zombie) → login con la contraseña restaurada, llega a
+`/admin`.
+
+### Sigue pendiente después de la Fase 21
+
+- Los mismos tres puntos de siempre: E2E de Playwright committeado,
+  optimización de `useCurrentUser()`, paginación real en listados
+  grandes.
+- No hay forma de que un Director le asigne una contraseña temporal a
+  otro usuario para forzar el cambio en el próximo login (`must_change_password`
+  nunca se pone en `true` desde ningún flujo hoy — el campo y la pantalla
+  ya existen, pero nada en el sistema los activa todavía). Si en el
+  futuro se necesita esa capacidad administrativa, esta fase ya deja
+  lista la pantalla que la consume.

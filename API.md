@@ -17,7 +17,7 @@ endpoints de auth y de descarga de archivos.
 | GET | `/api/v1/auth/me` | Usuario autenticado actual. | Sesión |
 | POST | `/api/v1/auth/change-password` | Cambia la contraseña e invalida **todas** las sesiones del usuario. | Sesión |
 | POST | `/api/v1/auth/forgot-password` | Solicita recuperación de contraseña (mensaje genérico, no revela si el correo existe). | — |
-| POST | `/api/v1/auth/reset-password` | Restablece la contraseña con el token de un solo uso. | — |
+| POST | `/api/v1/auth/reset-password` | Restablece la contraseña con el token del correo de recuperación (JWT firmado, vence en 1 hora — no se marca como "usado" en BD/Redis, así que un mismo token es válido varias veces dentro de esa hora). | — |
 | POST | `/api/v1/auth/activate-account` | El acudiente define su propia contraseña con el enlace de activación (nunca una contraseña temporal). | — |
 
 Autenticación: cookie `session_id` (httpOnly, `Secure` fuera de desarrollo,
