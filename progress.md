@@ -1,7 +1,7 @@
 # Progreso — UI completa (Fase 18), Usuarios/Roles/Auditoría (Fase 19),
 # Edición de permisos por rol (Fase 20), Recuperación/cambio de
-# contraseña (Fase 21), Marca + Certificados (Fase 22) y Paginación
-# real (Fase 23)
+# contraseña (Fase 21), Marca + Certificados (Fase 22), Paginación
+# real (Fase 23) y SaaS: alta de instituciones + branding (Fase 24)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -454,9 +454,120 @@ una estudiante que estaba más allá de la posición 100 alfabéticamente
 
 ### Sigue pendiente después de la Fase 23
 
+- ~~El producto sigue asumiendo una sola institución~~ — parcialmente
+  resuelto en la Fase 24 (ver abajo): alta de instituciones + branding
+  por tenant construidos; auditoría de aislamiento sigue pendiente.
 - E2E de Playwright committeado, optimización de `useCurrentUser()` —
   siguen sin resolverse.
 - Eventos/mensajería/galería sin paginación real en el backend — fuera
   de alcance por decisión explícita, no un olvido (ver arriba).
 - Logo e insignia del PDF siguen siendo placeholders, a la espera del
   logo real de la institución.
+
+## Fase 24 — SaaS: alta de instituciones + branding por tenant
+
+El cliente confirmó que el producto es un SaaS multi-tenant (no una
+instalación única para Happy Face — ver `ARCHITECTURE.md`, sección
+"Multi-institución") y eligió empezar por los dos gaps más directos,
+juntos: que una institución nueva pueda darse de alta sola, y que desde
+ese mismo momento vea su propio nombre/logo/color, no los de Happy Face.
+Resolución de tenant elegida explícitamente por el cliente: **por path**
+(`/g/{slug}/login`), no por subdominio — evita depender de DNS/SSL
+wildcard, que hoy no existe.
+
+### Recortes de alcance, deliberados y confirmados con el cliente
+
+- **Logo = URL externa pegada**, no upload — no existe mecanismo de
+  archivo público sin firma en este proyecto (`FileStorage` siempre
+  firma con expiración corta, a propósito, ver `SECURITY.md`).
+  Construir upload + serving público es infraestructura nueva, alcance
+  futuro.
+- **Un solo color personalizable** (`primary_color`), no la paleta
+  turquí/amarillo/rojo completa — alcanza para que el botón principal,
+  el logo y la barra lateral se sientan de la institución, sin re-tocar
+  los ~15 archivos que usan amarillo/rojo como acentos compartidos de
+  advertencia/alerta.
+- **Solo `/login` tiene variante con marca antes de autenticar** —
+  `/activar-cuenta`, `/recuperar-contrasena`, etc. quedan genéricas (sus
+  tokens ya cargan `institution_id`, funcionan igual, solo no se ven
+  personalizadas todavía).
+- **Sin auditoría de aislamiento todavía** — sigue siendo el único de
+  los tres gaps originales sin resolver (ver `ARCHITECTURE.md`).
+
+### Backend
+
+- `Institution` gana `slug` (único, usado en la URL), `logo_url`
+  (nullable), `primary_color` (nullable, un hex). Migración con
+  backfill (`slug='happy-face'` para la fila existente, antes de
+  aplicar `NOT NULL` — la única institución de hoy no tenía slug
+  todavía). `scripts/seed.py` actualizado para pasar el slug y para que
+  la idempotencia se chequee por slug, no por "la primera institución
+  que exista".
+- `POST /api/v1/institutions/signup` (público) — crea la `Institution`
+  y activa al primer Director **reusando sin tocarlo** el flujo de
+  activación por token que ya existía
+  (`app.services.users.activate_staff_account`, mismo endpoint
+  `/auth/activate-staff-account` de las invitaciones de personal desde
+  la Fase 19). El rol `DIRECTOR` es global, no por institución
+  (`Role` no tiene `institution_id`), así que no hace falta crear
+  ningún rol nuevo — la institución recién creada reusa el mismo
+  `DIRECTOR` sembrado de siempre. `GET /api/v1/institutions/by-slug/
+  {slug}` (público) expone la marca (nombre/logo/color) para
+  `/g/{slug}/login`.
+- `UserPublic` (y por lo tanto `POST /auth/login` y `GET /auth/me`)
+  ahora incluye la marca de la institución del usuario actual — el
+  panel entero se "tematiza" gratis apenas resuelve la sesión, sin una
+  llamada nueva, porque `useCurrentUser()` ya se llama en cada pantalla
+  protegida.
+- Nginx: el endpoint de signup se agrega a la misma zona de rate limit
+  que login/forgot-password (público, mismo riesgo de spam/abuso). De
+  paso se corrigió que `activate-staff-account` nunca había quedado
+  cubierto por esa zona desde que se creó en la Fase 19 — hueco
+  preexistente, no de esta fase, cerrado al tocar esa línea igual.
+- 6 tests nuevos en `test_institutions.py` (signup → activar con el
+  token real → login ve su propia institución, no la de Happy Face —
+  prueba real de aislamiento entre dos instituciones conviviendo; slug
+  inválido; slug duplicado; correo de Director ya activado en otra
+  institución; marca pública por slug; slug inexistente). **182/182
+  tests de backend pasando.**
+
+### Frontend
+
+- `/registro` — alta de institución con chequeo de disponibilidad del
+  slug en vivo (autogenerado del nombre, editable a mano).
+- `/g/[slug]/login` — mismo formulario de login de siempre, pero con el
+  logo/nombre/color de esa institución, resuelto antes de autenticar
+  contra el endpoint público de marca. Slug inexistente muestra un
+  mensaje de error, no un 404 genérico.
+- `components/Logo.tsx` — nuevas props opcionales `logoUrl`/
+  `primaryColor`. Sin ninguna de las dos, Happy Face se ve exactamente
+  igual que siempre (verificado, no solo asumido).
+- `AdminShell`/`PortalShell` — leen la marca del usuario actual y la
+  aplican al fondo del sidebar / nav activo, con fallback a los colores
+  de siempre cuando la institución no personalizó nada.
+
+### Validado en un navegador real
+
+De punta a punta con una institución *de verdad* nueva (no Happy Face,
+no un fixture de test): `/registro` → extraer el token real del log de
+desarrollo del backend → `/activar-cuenta` (mismo intento-y-reintento de
+siempre) → setear un color de marca → login → confirmar con inspección
+real del `background-color` computado (no solo mirar la pantalla) que
+`/admin` usa ese color → `/g/{slug}/login` de esa institución muestra la
+misma marca antes de loguearse → volver a loguearse como Director de
+Happy Face y confirmar, con el mismo tipo de inspección, que su panel
+sigue exactamente con el turquí de siempre — **cero regresión visual
+para el tenant existente** → un slug inventado en `/g/.../login` muestra
+el mensaje de error correcto.
+
+### Sigue pendiente después de la Fase 24
+
+- Auditoría de aislamiento multi-tenant (revisar cada endpoint para
+  confirmar que `institution_id` nunca deja escapar datos entre
+  instituciones) — el único de los tres gaps de SaaS originales que
+  sigue sin resolver.
+- Upload real de logo (hoy es una URL pegada a mano) y personalización
+  de más de un color — ambos señalados como alcance futuro, no
+  olvidados.
+- Los de siempre: E2E de Playwright committeado, optimización de
+  `useCurrentUser()`, paginación de eventos/mensajería/galería.

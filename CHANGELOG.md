@@ -392,6 +392,52 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     distintos (paginación real, no solo cliente), y que el buscador de
     estudiante encuentra a alguien que estaba más allá de la posición
     100 (invisible antes de esta fase) en los 3 formularios corregidos.
+- Fase 24 — SaaS: alta de instituciones + branding por tenant: el
+  cliente confirmó que el producto es un SaaS multi-tenant (no una
+  instalación única para Happy Face) y eligió resolver primero, juntos,
+  el alta de instituciones nuevas y que cada una vea su propia marca.
+  Resolución de tenant por **path** (`/g/{slug}/login`), no por
+  subdominio — decisión explícita del cliente, evita depender de DNS/SSL
+  wildcard, que no existe hoy.
+  - Backend: `Institution` gana `slug` (único), `logo_url` (URL externa
+    pegada, no upload — no existe mecanismo de archivo público sin firma
+    en este proyecto) y `primary_color` (un hex). Migración con backfill
+    (`slug='happy-face'` para la fila existente antes de aplicar `NOT
+    NULL`). `POST /api/v1/institutions/signup` (público) crea la
+    institución y reusa, sin tocarlo, el flujo de activación por token
+    ya existente (`activate_staff_account`, mismo endpoint
+    `/auth/activate-staff-account` que ya usan las invitaciones de
+    personal) para el primer Director — el rol `DIRECTOR` es global, no
+    por institución, así que no hace falta crearlo. `GET /api/v1/
+    institutions/by-slug/{slug}` (público) expone la marca para
+    `/g/{slug}/login`. `UserPublic`/`GET /auth/me` ahora incluyen la
+    marca de la institución del usuario — el panel se "tematiza" solo,
+    sin llamada nueva. Nginx: el endpoint de signup se agrega a la
+    misma zona de rate limit que login/forgot-password (público, mismo
+    riesgo de abuso); de paso se corrige que `activate-staff-account`
+    nunca había quedado cubierto por esa zona desde la Fase 19. 6 tests
+    nuevos. **182/182 tests de backend pasando.**
+  - Frontend: `/registro` (alta de institución, con chequeo de
+    disponibilidad del slug en vivo), `/g/[slug]/login` (login con
+    logo/nombre/color de esa institución antes de autenticar).
+    `Logo.tsx` acepta `logoUrl`/`primaryColor` opcionales — sin ninguno
+    de los dos, Happy Face se ve exactamente igual que siempre.
+    `AdminShell`/`PortalShell` aplican el color de marca del usuario
+    actual (sidebar, nav activo) con fallback a los colores de siempre
+    cuando la institución no personalizó nada.
+  - Personalización deliberadamente acotada: un solo color (no la
+    paleta turquí/amarillo/rojo completa) y solo `/login` tiene variante
+    con marca antes de autenticar — el resto de pantallas públicas
+    (activar-cuenta, recuperar-contraseña) quedan genéricas por ahora.
+  - Validado en un navegador real de punta a punta con una institución
+    *de verdad* nueva (no Happy Face): `/registro` → token real de los
+    logs de dev → `/activar-cuenta` → setear un color de marca →
+    login → confirmar que `/admin` se ve con ese color (con inspección
+    del `background-color` real vía JS, no solo visualmente) →
+    `/g/{slug}/login` muestra la misma marca antes de loguearse →
+    volver a loguearse como Director de Happy Face y confirmar que su
+    panel sigue exactamente igual (cero regresión, mismo color turquí de
+    siempre) → slug inexistente muestra el mensaje de error correcto.
 
 ### Fixed
 
