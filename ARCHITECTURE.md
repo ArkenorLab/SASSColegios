@@ -150,28 +150,39 @@ sus propios datos aislados. La Fase 24 resuelve los dos gaps más directos:
   `institution_id`, funcionan igual, solo no se ven personalizadas
   todavía).
 - ~~Sin onboarding~~ — **resuelto**. `POST /api/v1/institutions/signup`
-  (público) crea la `Institution` + reusa el rol global `DIRECTOR`
-  (`Role` no es por institución) y el flujo de activación por token ya
-  existente (`app.services.users.activate_staff_account`, sin tocarlo)
-  para que el primer Director defina su propia contraseña — mismo
-  principio de siempre, nunca una temporal generada por el sistema.
-  Pantalla `/registro`.
+  (público) crea la `Institution`, clona su propio catálogo de 4 roles
+  (`Role` es por institución desde la Fase 25, ver más abajo) y reusa el
+  flujo de activación por token ya existente
+  (`app.services.users.activate_staff_account`, sin tocarlo) para que el
+  primer Director defina su propia contraseña — mismo principio de
+  siempre, nunca una temporal generada por el sistema. Pantalla
+  `/registro`.
 - **Sin selector de institución vía subdominio** — resuelto por path,
   no por subdominio (decisión explícita del cliente: evita depender de
   DNS/SSL wildcard, que no existe hoy). Solo `/login` tiene esa variante
   con slug; el resto del panel no necesita el slug en la URL porque la
   sesión ya resuelve `User.institution_id` server-side.
-- **Aislamiento no auditado con datos reales de más de un tenant** —
-  sigue sin resolver, es el único de los tres gaps originales que queda
-  abierto. El esquema de datos incluye `institution_id` en todas las
-  tablas de negocio desde la Fase 3 y los repositorios ya filtran por
-  él, y la Fase 24 sí probó dos instituciones conviviendo de punta a
-  punta (signup → activar → login → cada una ve su propia marca, nunca
-  la de la otra) — pero eso no reemplaza una auditoría sistemática de
-  que ningún endpoint deja escapar datos entre tenants.
+- ~~Aislamiento no auditado con datos reales de más de un tenant~~ —
+  **auditado en la Fase 25** (dos frentes paralelos revisando cada
+  endpoint que recibe un ID de recurso, con datos reales de más de una
+  institución conviviendo). Confirmó y corrigió 2 fugas críticas: `Role`/
+  `RolePermission` eran tablas **globales** (un Director podía editar el
+  catálogo de permisos compartido y afectar a todas las instituciones —
+  ahora `Role` tiene `institution_id`, cada institución nueva clona su
+  propio catálogo de 4 roles al darse de alta) y `AuditLog` filtraba
+  cross-tenant las filas sin actor, ej. altas de instituciones nuevas
+  (ahora tiene una columna `institution_id` real, nullable solo para el
+  caso legítimo sin tenant — un login fallido con un correo que no
+  existe). Detalle completo en `progress.md`, sección Fase 25.
+  **Pendiente explícito, de hardening, no un bug conocido**: las
+  primitivas anti-IDOR (`app/services/authorization.py`) no verifican
+  `institution_id` por sí mismas, dependen de que el caller ya haya
+  resuelto el recurso filtrado por institución — hoy todos los
+  call-sites lo hacen bien, pero es un riesgo latente para el próximo
+  endpoint que no repita el patrón.
 
-Detalle completo de la Fase 24 (qué se construyó, qué se validó, y qué
-queda fuera) en `progress.md`.
+Detalle completo de las Fases 24 y 25 (qué se construyó, qué se validó,
+y qué queda fuera) en `progress.md`.
 
 ## Base de datos compartida en el VPS
 

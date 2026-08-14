@@ -97,7 +97,12 @@ async def logout(
 ) -> MessageResponse:
     if session_id is not None:
         await auth_service.logout(
-            redis, db, session_id=session_id, user_id=user.id, ip_address=_client_ip(request)
+            redis,
+            db,
+            session_id=session_id,
+            user_id=user.id,
+            institution_id=user.institution_id,
+            ip_address=_client_ip(request),
         )
     response.delete_cookie(SESSION_COOKIE_NAME, path="/")
     return MessageResponse(message="Sesión cerrada.")

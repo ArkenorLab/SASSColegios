@@ -1,4 +1,4 @@
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AuditLog, User
@@ -20,16 +20,15 @@ async def search(
     email se trae con un LEFT JOIN en la misma consulta en vez de hacer N+1
     lookups por fila.
 
-    Un evento sin `user_id` (ej. un intento de login con un correo que no
-    existe) queda igual de visible: no se puede atribuir a una institución
-    por usuario, así que se incluye siempre — hoy es seguro porque solo
-    existe una institución; si se agrega una segunda, este `or_` es el
-    primer lugar a revisar.
+    El filtro de seguridad es directo sobre `AuditLog.institution_id`
+    (Fase 25 — antes dependía de un JOIN a `User`, lo que filtraba
+    cross-tenant cualquier fila sin actor; ver auditoría de seguridad). El
+    `outerjoin` a `User` se queda solo para resolver el email a mostrar.
     """
     base = (
         select(AuditLog, User.email)
         .outerjoin(User, User.id == AuditLog.user_id)
-        .where(or_(User.institution_id == institution_id, AuditLog.user_id.is_(None)))
+        .where(AuditLog.institution_id == institution_id)
     )
     if action is not None:
         base = base.where(AuditLog.action == action)

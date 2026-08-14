@@ -10,6 +10,7 @@ from app.repositories import institutions as institutions_repo
 from app.repositories import roles as roles_repo
 from app.repositories import users as users_repo
 from app.schemas.institution import InstitutionBrandingPublic
+from app.services import roles as roles_service
 from app.services.audit import record_audit_event
 from app.services.users import STAFF_ACTIVATION_SALT
 
@@ -62,11 +63,12 @@ async def request_institution_signup(
     db.add(institution)
     await db.flush()
 
-    # El rol DIRECTOR es global (no por institución, ver
-    # backend/app/db/models/rbac.py) — la institución recién creada lo
-    # reusa tal cual, igual que cualquier invitación de personal.
-    role = await roles_repo.get_by_name(db, "DIRECTOR")
-    assert role is not None, "El rol DIRECTOR debe existir (sembrado por scripts/seed.py)."
+    # Cada institución nueva clona su propio catálogo de 4 roles (Fase 25
+    # — antes Role era global, ver auditoría de seguridad) antes de poder
+    # resolver "su" DIRECTOR.
+    await roles_service.seed_default_roles(db, institution.id)
+    role = await roles_repo.get_by_name(db, "DIRECTOR", institution.id)
+    assert role is not None, "seed_default_roles() debió crear el rol DIRECTOR recién."
 
     # Reusa el mismo salt/flujo de activación de personal
     # (app.services.users.activate_staff_account, vía
@@ -89,6 +91,7 @@ async def request_institution_signup(
     await record_audit_event(
         db,
         user_id=None,
+        institution_id=institution.id,
         action="institution_signup_requested",
         resource_type="institution",
         resource_id=institution.id,

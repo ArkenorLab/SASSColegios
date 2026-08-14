@@ -438,6 +438,43 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     volver a loguearse como Director de Happy Face y confirmar que su
     panel sigue exactamente igual (cero regresión, mismo color turquí de
     siempre) → slug inexistente muestra el mensaje de error correcto.
+- Fase 25 — Correcciones de aislamiento multi-tenant: la auditoría de
+  aislamiento pendiente al cierre de la Fase 24 (dos frentes paralelos
+  revisando cada endpoint que recibe un ID de recurso) confirmó y
+  corrigió 2 fugas críticas cross-tenant, ya explotables, y documentó un
+  hallazgo de hardening.
+  - `Role`/`RolePermission` pasan de tablas globales a por institución:
+    `Role` gana `institution_id` + `UniqueConstraint(institution_id,
+    name)`. Cada institución nueva clona su propio catálogo de 4 roles
+    al darse de alta (`app.services.roles.seed_default_roles`,
+    compartido entre `scripts/seed.py` y `request_institution_signup`).
+    Migración con clonado de roles + reasignación de `users.role_id`
+    para cualquier cantidad de instituciones preexistentes (no solo la
+    primera), validada en vivo contra la base de dev con su segunda
+    institución real de la Fase 24. `PUT /roles/{id}/permissions` y
+    `GET /roles` ahora exigen `institution_id` en sus consultas; un
+    `role_id` de otra institución ya no resuelve (404 en vez de operar
+    sobre una tabla global).
+  - `AuditLog` gana una columna `institution_id` real (nullable a
+    propósito: el único caso legítimo sin institución es un login
+    fallido con un correo que no corresponde a ningún tenant).
+    `record_audit_event` exige ahora `institution_id` explícito en sus
+    ~39 call-sites de 12 servicios, sin default. Migración con backfill
+    en dos pasos preciso. `GET /audit-logs` filtra directo por
+    `AuditLog.institution_id` en vez de depender de un `OR`/JOIN a
+    `User` que exponía cross-tenant cualquier fila sin actor.
+  - `unlink_guardian_from_student` (`DELETE
+    /students/{id}/guardians/{guardian_id}`) valida ahora que el
+    estudiante pertenezca a la institución del actor, igual que su
+    endpoint hermano.
+  - Pendiente documentado, de hardening y no un bug conocido: las
+    primitivas anti-IDOR (`app/services/authorization.py`) no verifican
+    `institution_id` por sí mismas — dependen de que el caller ya haya
+    resuelto el recurso filtrado por institución.
+  - Tests nuevos de aislamiento cross-tenant en `test_roles.py` y
+    `test_audit.py`. **185/185 tests de backend pasando**,
+    `ruff`/`black`/`mypy app` limpios. Ambas migraciones validadas con
+    round-trip (`downgrade`/`upgrade`) contra Postgres real.
 
 ### Fixed
 
@@ -446,6 +483,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
   existía un `Guardian` vinculado en vez de por el rol de la cuenta, dejando
   sin querer acceso total a cualquier cuenta PADRE todavía no vinculada. Ver
   SECURITY.md, sección "Incidente detectado en la Fase 5".
+- Fase 25: `app.services.guardians.activate_account` resolvía el rol
+  PADRE por nombre sin filtrar por institución — al convertir `Role` en
+  una tabla por institución (este mismo fix), la consulta empezaba a
+  reventar con `MultipleResultsFound` en cuanto existiera más de una
+  institución. Encontrado por la suite completa de tests al correrla
+  tras el cambio de modelo, antes de mergear.
 - Fase 8: una mensualidad recién creada reventaba con `MissingGreenlet` al
   serializar la respuesta — sus colecciones `payments`/`adjustments` nunca se
   cargaron con `selectinload`, y ni leerlas ni asignarlas dentro de un

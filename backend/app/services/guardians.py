@@ -1,14 +1,14 @@
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
 from app.core.tokens import generate_token, verify_token
 from app.db.enums import AuditResult, GuardianRelationshipType, UserStatus
-from app.db.models import Guardian, Role, Student, StudentGuardian, User
+from app.db.models import Guardian, Student, StudentGuardian, User
 from app.infrastructure.email import get_email_sender
 from app.repositories import guardians as guardians_repo
+from app.repositories import roles as roles_repo
 from app.repositories import student_guardians as student_guardians_repo
 from app.repositories import users as users_repo
 from app.services.audit import record_audit_event
@@ -59,6 +59,7 @@ async def create_guardian(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=institution_id,
         action="guardian_created",
         resource_type="guardian",
         resource_id=guardian.id,
@@ -82,6 +83,7 @@ async def update_guardian(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=guardian.institution_id,
         action="guardian_updated",
         resource_type="guardian",
         resource_id=guardian.id,
@@ -121,6 +123,7 @@ async def link_student_guardian(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="student_guardian_linked",
         resource_type="student_guardian",
         resource_id=link.id,
@@ -139,6 +142,7 @@ async def unlink_student_guardian(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="student_guardian_unlinked",
         resource_type="student_guardian",
         resource_id=None,
@@ -170,6 +174,7 @@ async def request_account_creation(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=guardian.institution_id,
         action="guardian_account_activation_requested",
         resource_type="guardian",
         resource_id=guardian.id,
@@ -193,7 +198,8 @@ async def activate_account(
     if await users_repo.get_by_email(db, guardian.email) is not None:
         raise AccountAlreadyExistsError("Ya existe una cuenta con ese correo.")
 
-    role = (await db.execute(select(Role).where(Role.name == "PADRE"))).scalar_one()
+    role = await roles_repo.get_by_name(db, "PADRE", guardian.institution_id)
+    assert role is not None
     user = User(
         institution_id=guardian.institution_id,
         email=guardian.email,
@@ -209,6 +215,7 @@ async def activate_account(
     await record_audit_event(
         db,
         user_id=user.id,
+        institution_id=user.institution_id,
         action="guardian_account_activated",
         resource_type="guardian",
         resource_id=guardian.id,

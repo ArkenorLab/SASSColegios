@@ -43,6 +43,7 @@ async def create_student(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=institution_id,
         action="student_created",
         resource_type="student",
         resource_id=student.id,
@@ -66,6 +67,7 @@ async def update_student(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="student_updated",
         resource_type="student",
         resource_id=student.id,
@@ -94,6 +96,7 @@ async def change_status(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="student_status_changed",
         resource_type="student",
         resource_id=student.id,
@@ -117,6 +120,7 @@ async def soft_delete_student(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="student_deleted",
         resource_type="student",
         resource_id=student.id,

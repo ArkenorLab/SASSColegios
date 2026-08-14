@@ -64,6 +64,7 @@ async def create_charge(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="charge_created",
         resource_type="tuition_charge",
         resource_id=charge.id,
@@ -109,6 +110,7 @@ async def register_payment(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="payment_registered",
         resource_type="payment",
         resource_id=payment.id,
@@ -141,6 +143,7 @@ async def void_payment(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="payment_voided",
         resource_type="payment",
         resource_id=payment.id,
@@ -180,6 +183,7 @@ async def add_adjustment(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="charge_adjustment_added",
         resource_type="tuition_charge",
         resource_id=charge.id,
@@ -200,6 +204,7 @@ async def cancel_charge(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="charge_cancelled",
         resource_type="tuition_charge",
         resource_id=charge.id,

@@ -13,7 +13,6 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from app.core.security import hash_password
 from app.db.enums import (
@@ -40,7 +39,6 @@ from app.db.models import (
     Payment,
     PaymentConcept,
     Permission,
-    Role,
     Setting,
     Student,
     StudentGuardian,
@@ -48,6 +46,8 @@ from app.db.models import (
     User,
 )
 from app.db.session import AsyncSessionLocal
+from app.repositories import roles as roles_repo
+from app.services import roles as roles_service
 
 PERMISSIONS = [
     ("students:read", "Consultar estudiantes"),
@@ -77,24 +77,10 @@ PERMISSIONS = [
     ("settings:manage", "Gestionar configuración institucional"),
 ]
 
-ROLE_PERMISSIONS = {
-    "DIRECTOR": [code for code, _ in PERMISSIONS],
-    "PADRE": [
-        "students:read",
-        "guardians:read_self",
-        "guardians:write_self",
-        "academic:read",
-        "enrollments:read",
-        "payments:read",
-        "reports:read",
-        "events:read",
-        "messaging:read",
-        "messaging:write",
-        "gallery:read",
-    ],
-    "DOCENTE": ["students:read", "reports:read", "reports:write", "events:read", "gallery:read"],
-    "ESTUDIANTE": ["reports:read"],
-}
+# Roles/permisos por rol: ver app.services.roles.DEFAULT_ROLE_PERMISSIONS
+# y seed_default_roles (Fase 25 — Role pasó a ser por institución, cada
+# institución clona su propio catálogo; ese catálogo vive ahí para poder
+# reusarlo también desde el alta de instituciones nuevas).
 
 # Política de mora aprobada: solo aviso, sin bloqueo automático (ver
 # ARCHITECTURE.md / decisiones pendientes resueltas).
@@ -124,40 +110,17 @@ async def seed() -> None:
                 Setting(institution_id=institution.id, key="mora_policy", value=MORA_POLICY)
             )
 
-        permissions_by_code = {}
         for code, description in PERMISSIONS:
             permission = (
                 await session.execute(select(Permission).where(Permission.code == code))
             ).scalar_one_or_none()
             if permission is None:
-                permission = Permission(code=code, description=description)
-                session.add(permission)
-            permissions_by_code[code] = permission
+                session.add(Permission(code=code, description=description))
         await session.flush()
 
-        roles_by_name = {}
-        for role_name, codes in ROLE_PERMISSIONS.items():
-            role = (
-                await session.execute(
-                    select(Role)
-                    .options(selectinload(Role.permissions))
-                    .where(Role.name == role_name)
-                )
-            ).scalar_one_or_none()
-            if role is None:
-                role = Role(name=role_name)
-                session.add(role)
-                await session.flush()
-                role = (
-                    await session.execute(
-                        select(Role)
-                        .options(selectinload(Role.permissions))
-                        .where(Role.id == role.id)
-                    )
-                ).scalar_one()
-            role.permissions = [permissions_by_code[code] for code in codes]
-            roles_by_name[role_name] = role
-        await session.flush()
+        await roles_service.seed_default_roles(session, institution.id)
+        director_role = await roles_repo.get_by_name(session, "DIRECTOR", institution.id)
+        assert director_role is not None
 
         director_user = (
             await session.execute(select(User).where(User.email == "director@happyface.internal"))
@@ -167,7 +130,7 @@ async def seed() -> None:
                 institution_id=institution.id,
                 email="director@happyface.internal",
                 password_hash=hash_password("CambiarAhora123!"),
-                role_id=roles_by_name["DIRECTOR"].id,
+                role_id=director_role.id,
                 status=UserStatus.ACTIVO,
                 must_change_password=False,
             )

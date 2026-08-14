@@ -68,6 +68,7 @@ async def create_enrollment(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="enrollment_created",
         resource_type="enrollment",
         resource_id=enrollment.id,
@@ -109,6 +110,7 @@ async def change_status(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="enrollment_status_changed",
         resource_type="enrollment",
         resource_id=enrollment.id,
@@ -134,6 +136,7 @@ async def update_document_status(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="enrollment_document_status_changed",
         resource_type="enrollment_document",
         resource_id=document.id,

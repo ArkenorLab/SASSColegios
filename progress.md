@@ -571,3 +571,102 @@ el mensaje de error correcto.
   olvidados.
 - Los de siempre: E2E de Playwright committeado, optimización de
   `useCurrentUser()`, paginación de eventos/mensajería/galería.
+
+## Fase 25 — Correcciones de aislamiento multi-tenant
+
+La auditoría de aislamiento pendiente al cierre de la Fase 24 se hizo en
+dos frentes paralelos (agentes de exploración revisando cada endpoint que
+recibe un ID de recurso) y confirmó 2 hallazgos críticos, ya explotables,
+y uno de hardening. El cliente confirmó los tres fixes recomendados.
+
+### Hallazgos
+
+1. **`DELETE /students/{id}/guardians/{guardian_id}`** no validaba que el
+   estudiante perteneciera a la institución del actor antes de borrar el
+   vínculo, a diferencia de su endpoint hermano (`POST`, que sí lo hacía).
+   Cualquier cuenta con `guardians:write` podía desvincular un acudiente
+   real de un estudiante de **otra institución** adivinando/incrementando
+   IDs.
+2. **`PUT /roles/{id}/permissions`** (Fase 20) — `Role`/`RolePermission`
+   eran tablas globales (decisión tomada antes de que existiera
+   multi-tenant real). Un Director de la Institución A podía editar el
+   catálogo de permisos compartido y afectar instantáneamente a **todas**
+   las demás instituciones.
+3. **`GET /audit-logs`** — el filtro `WHERE institution_id = X OR
+   user_id IS NULL` exponía a cualquier institución las filas de
+   auditoría sin actor (altas de instituciones nuevas, incluido el correo
+   del Director, e intentos de login fallidos con un correo inexistente).
+
+**Hallazgo de hardening, no crítico, sin fix en esta fase**: las
+primitivas anti-IDOR (`user_can_view_student`, etc., en
+`app/services/authorization.py`) no verifican `institution_id` por sí
+mismas — dependen de que el caller ya haya resuelto el recurso filtrado
+por institución antes. Hoy todos los call-sites lo hacen bien
+(verificado uno por uno), pero queda documentado como riesgo latente
+para el próximo endpoint que no repita el patrón.
+
+### Backend
+
+- **Fix 1** — `unlink_guardian_from_student` valida ahora que el
+  estudiante pertenezca a la institución del actor, igual que su
+  endpoint hermano (2 líneas).
+- **Fix 2** — `Role`/`RolePermission` pasan de globales a por
+  institución: `Role` gana `institution_id` + `UniqueConstraint
+  (institution_id, name)`. Cada institución nueva clona su propio
+  catálogo de 4 roles al darse de alta
+  (`app.services.roles.seed_default_roles`, compartido entre
+  `scripts/seed.py` y `request_institution_signup`). Migración con
+  clonado de roles + reasignación de `users.role_id` para **cualquier
+  cantidad** de instituciones preexistentes, no solo la primera —
+  validada en vivo contra la base de dev, que ya tenía una segunda
+  institución real de la Fase 24. Todo el repositorio/servicio/API de
+  roles pasa a exigir `institution_id` en sus consultas; un `role_id` de
+  otra institución simplemente no resuelve (404) en vez de operar sobre
+  una tabla global.
+- **Fix 3** — `AuditLog` gana una columna `institution_id` real
+  (nullable a propósito: el único caso legítimo sin institución es un
+  login fallido con un correo que no corresponde a ningún tenant).
+  `record_audit_event` pasa a exigir `institution_id` explícito en los
+  ~39 call-sites de 12 servicios — sin default, para que cada caller lo
+  piense en vez de olvidarlo en silencio. Migración con backfill en dos
+  pasos preciso (institución del actor cuando hay `user_id`; `resource_id`
+  cuando es un alta de institución) — el resto se queda `NULL`
+  correctamente. `GET /audit-logs` filtra directo por
+  `AuditLog.institution_id`, sin depender del JOIN a `User`.
+- De paso, la sweep de Fix 3 encontró un bug adicional introducido por
+  Fix 2: la activación de cuenta de un acudiente
+  (`app.services.guardians.activate_account`) resolvía el rol PADRE por
+  nombre sin filtrar por institución — con `Role` ya por institución,
+  reventaba con `MultipleResultsFound` en cuanto existiera más de una
+  institución. Corregido junto con el resto del sweep. Lo mismo se
+  encontró en `tests/test_authorization.py` (no pasaba por el fixture de
+  aislamiento de tests, consultaba `Role` directo contra la base de dev
+  real).
+- Tests nuevos de aislamiento cross-tenant: `test_roles.py` (una
+  segunda institución no ve ni puede editar los roles de la primera) y
+  `test_audit.py` (el evento `institution_signup_requested` de una
+  institución nueva no es visible para Happy Face, sí para la propia).
+  **185/185 tests de backend pasando**, `ruff`/`black`/`mypy app`
+  limpios.
+
+### Validado
+
+- Ambas migraciones nuevas (`Role.institution_id`,
+  `AuditLog.institution_id`) aplican y revierten limpio, incluyendo un
+  round-trip combinado (`downgrade -2` / `upgrade head`) contra Postgres
+  real — la base de dev sirvió de caso real con 2 instituciones
+  preexistentes.
+- Validación end-to-end contra el stack real de Docker (a nivel de API,
+  sin navegador disponible en esta sesión): el Director de Happy Face ve
+  solo sus 4 roles y cero eventos `institution_signup_requested` de otras
+  instituciones; una institución nueva dada de alta en vivo ve sus
+  propios roles (IDs distintos) y su propio evento de alta, y recibe
+  `404` al intentar editar un rol de Happy Face por ID.
+
+### Sigue pendiente después de la Fase 25
+
+- Hardening de `app/services/authorization.py`: las primitivas
+  anti-IDOR no verifican `institution_id` por sí mismas todavía — cambio
+  de firma de 6 funciones y todos sus call-sites, fase aparte.
+- Upload real de logo, más de un color personalizable, E2E de
+  Playwright committeado — heredados de fases anteriores, sin cambios.

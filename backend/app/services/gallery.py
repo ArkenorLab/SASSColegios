@@ -33,6 +33,7 @@ async def create_album(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=institution_id,
         action="album_created",
         resource_type="album",
         resource_id=album.id,
@@ -101,6 +102,7 @@ async def upload_media(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=album.institution_id,
         action="media_uploaded",
         resource_type="media",
         resource_id=media.id,

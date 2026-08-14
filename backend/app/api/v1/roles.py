@@ -20,7 +20,7 @@ async def list_roles(
     user: User = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> list[RolePublic]:
-    roles = await roles_repo.list_all(db)
+    roles = await roles_repo.list_all(db, user.institution_id)
     return [RolePublic.from_model(r) for r in roles]
 
 
@@ -32,7 +32,7 @@ async def update_role_permissions(
     user: User = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> RolePublic:
-    role = await roles_repo.get_by_id(db, role_id)
+    role = await roles_repo.get_by_id(db, role_id, user.institution_id)
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rol no encontrado.")
 

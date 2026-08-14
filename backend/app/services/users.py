@@ -56,7 +56,7 @@ async def invite_staff_user(
     if await users_repo.get_by_email(db, email) is not None:
         raise AccountAlreadyExistsError("Ya existe una cuenta con ese correo.")
 
-    role = await roles_repo.get_by_name(db, role_name)
+    role = await roles_repo.get_by_name(db, role_name, institution_id)
     if role is None:
         raise InvalidRoleError(f"Rol desconocido: {role_name}")
 
@@ -75,6 +75,7 @@ async def invite_staff_user(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=institution_id,
         action="staff_account_invited",
         resource_type="user",
         resource_id=None,
@@ -110,6 +111,7 @@ async def activate_staff_account(
     await record_audit_event(
         db,
         user_id=user.id,
+        institution_id=user.institution_id,
         action="staff_account_activated",
         resource_type="user",
         resource_id=user.id,
@@ -129,6 +131,7 @@ async def change_user_status(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=actor.institution_id,
         action="user_status_changed",
         resource_type="user",
         resource_id=user.id,
