@@ -28,8 +28,14 @@ async def create_user(
     de aislamiento entre tests no aplicaría a lo que esta función crea.
     """
     async with db_session.AsyncSessionLocal() as session:
-        institution = (await session.execute(select(Institution))).scalars().first()
-        role = (await session.execute(select(Role).where(Role.name == role_name))).scalar_one()
+        institution = (
+            (await session.execute(select(Institution).order_by(Institution.id))).scalars().first()
+        )
+        role = (
+            await session.execute(
+                select(Role).where(Role.name == role_name, Role.institution_id == institution.id)
+            )
+        ).scalar_one()
 
         user = User(
             institution_id=institution.id,

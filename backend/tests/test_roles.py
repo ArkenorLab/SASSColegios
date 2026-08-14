@@ -1,3 +1,6 @@
+import logging
+import secrets
+
 import pytest
 from httpx import AsyncClient
 
@@ -15,6 +18,41 @@ async def _get_role_id(client: AsyncClient, name: str) -> tuple[int, list[str]]:
     response = await client.get("/api/v1/roles")
     role = next(r for r in response.json() if r["name"] == name)
     return role["id"], [p["code"] for p in role["permissions"]]
+
+
+async def _signup_and_login_second_institution(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Da de alta una segunda institución (Fase 25 — Role por institución)
+
+    y deja al cliente logueado como su Director, para probar aislamiento
+    cross-tenant real — `create_user` siempre usa la primera institución
+    (Happy Face), así que no sirve para simular una segunda.
+    """
+    caplog.set_level(logging.INFO)
+    slug = f"colegio-roles-{secrets.token_hex(4)}"
+    email = f"director-{slug}@example.internal"
+    signup_response = await client.post(
+        "/api/v1/institutions/signup",
+        json={
+            "institution_name": "Colegio de Roles",
+            "slug": slug,
+            "institution_type": "COLEGIO",
+            "director_email": email,
+        },
+    )
+    assert signup_response.status_code == 201
+    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
+    activate_response = await client.post(
+        "/api/v1/auth/activate-staff-account",
+        json={"token": token, "password": "ClaveOtraInstitucion123!"},
+    )
+    assert activate_response.status_code == 200
+    login_response = await client.post(
+        "/api/v1/auth/login", json={"email": email, "password": "ClaveOtraInstitucion123!"}
+    )
+    assert login_response.status_code == 200
 
 
 async def test_padre_cannot_list_roles(client: AsyncClient) -> None:
@@ -112,3 +150,34 @@ async def test_role_permissions_update_recorded_in_audit_log(client: AsyncClient
     assert log_response.status_code == 200
     entries = log_response.json()["items"]
     assert any(e["resource_type"] == "role" and e["resource_id"] == role_id for e in entries)
+
+
+async def test_list_roles_only_shows_own_institution(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _as_director(client)
+    happy_face_role_ids = {r["id"] for r in (await client.get("/api/v1/roles")).json()}
+
+    await _signup_and_login_second_institution(client, caplog)
+    response = await client.get("/api/v1/roles")
+
+    assert response.status_code == 200
+    other_role_ids = {r["id"] for r in response.json()}
+    assert other_role_ids.isdisjoint(happy_face_role_ids)
+    assert {r["name"] for r in response.json()} == {"DIRECTOR", "PADRE", "DOCENTE", "ESTUDIANTE"}
+
+
+async def test_director_cannot_edit_role_of_another_institution(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    await _as_director(client)
+    happy_face_role_id, happy_face_codes = await _get_role_id(client, "DOCENTE")
+
+    await _signup_and_login_second_institution(client, caplog)
+
+    response = await client.put(
+        f"/api/v1/roles/{happy_face_role_id}/permissions",
+        json={"permission_codes": [*happy_face_codes, "gallery:write"]},
+    )
+
+    assert response.status_code == 404
