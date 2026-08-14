@@ -259,6 +259,10 @@ async def unlink_guardian_from_student(
     user: User = Depends(require_permission("guardians:write")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
+    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    if student is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
     link = await student_guardians_repo.get_link(db, student_id, guardian_id)
     if link is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vínculo no encontrado.")
