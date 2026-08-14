@@ -1,6 +1,6 @@
 # Progreso — UI completa (Fase 18), Usuarios/Roles/Auditoría (Fase 19),
-# Edición de permisos por rol (Fase 20) y Recuperación/cambio de
-# contraseña (Fase 21)
+# Edición de permisos por rol (Fase 20), Recuperación/cambio de
+# contraseña (Fase 21) y Marca + Certificados (Fase 22)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -312,3 +312,93 @@ no una sesión zombie) → login con la contraseña restaurada, llega a
   ya existen, pero nada en el sistema los activa todavía). Si en el
   futuro se necesita esa capacidad administrativa, esta fase ya deja
   lista la pantalla que la consume.
+
+## Fase 22 — Pulido de marca, logo placeholder y certificados por año
+
+Dos pedidos del cliente en el mismo mensaje: (1) feedback directo sobre
+lo entregado — no se respetó la paleta de marca en algunas pantallas, el
+diseño quedó "muy minimalista", y falta un ícono/logo — y (2) una feature
+nueva, certificados de estudio en PDF por año cursado.
+
+### Parte A — Marca
+
+- `frontend/components/Logo.tsx` (nuevo): insignia circular placeholder
+  ("H" sobre turquí/amarillo, invertible según fondo) + wordmark "Happy
+  Face". Reemplaza el texto plano en los 9 puntos de la UI donde
+  aparecía (landing, las 5 pantallas de auth, `AdminShell`,
+  `PortalShell`). Diseñado para ser fácil de reemplazar el día que exista
+  el logo real de la institución — el PDF de certificados dibuja la
+  misma insignia con los mismos colores, para que ambos se actualicen
+  juntos.
+- Auditoría encontró que `frontend/app/page.tsx` (landing pública) no
+  usaba **ningún** token de marca — 100% gris/negro genérico de
+  Tailwind — y que el botón principal y el mensaje de error de
+  `frontend/app/login/page.tsx` tampoco (`bg-gray-900`, `text-red-600`).
+  Las otras 4 pantallas de auth ya tenían bien los botones/errores; se
+  les agregó el logo y un acabado más pulido (borde superior de acento,
+  sombra más marcada) sin cambiar el layout — confirmado con el cliente
+  que el layout se mantiene, solo se pule.
+- Landing rediseñada: hero con degradé turquí, badge de acento amarillo,
+  CTA turquí; cada módulo con una barra de acento de color distinta
+  (turquí/amarillo/rojo); footer turquí oscuro con el logo en variante
+  clara.
+
+### Parte B — Certificados por año
+
+Un "año cursado" = una matrícula (`Enrollment`) del estudiante con
+estado `MATRICULADO` o `RETIRADO` (ambos cuentan — un retiro a mitad de
+año todavía da derecho al certificado de ese año, decisión de negocio
+confirmada explícitamente con el cliente). Las fechas mostradas son las
+de `AcademicYear` (el calendario escolar de ese año), no las de la
+matrícula. El grado es el que corresponde al curso de esa matrícula
+(`Enrollment.course_id → Course.grade_id → Grade.name`).
+
+**Backend**:
+- Primera generación de PDF real del proyecto — hasta ahora los
+  boletines eran upload manual, nunca se había generado un PDF desde
+  cero. Se agrega `reportlab` (`backend/requirements.txt`), sin
+  dependencias de sistema (a diferencia de WeasyPrint/wkhtmltopdf).
+- `GET /api/v1/students/{id}/certificates` — lista los años elegibles de
+  un estudiante. `GET /api/v1/students/{id}/certificates/{academic_year_id}/download-url`
+  + `GET /api/v1/certificates/download/{token}` — mismo patrón de URL
+  firmada que boletines, pero el PDF **no se persiste**: se genera al
+  vuelo en cada descarga (el token firmado carga `student_id`/
+  `academic_year_id`, no una key de storage).
+- Sin permiso nuevo ni reseed: reutiliza `reports:read` con la misma
+  primitiva anti-IDOR (`user_can_view_student`) que ya protege
+  boletines/matrículas/cartera — un PADRE solo puede ver/descargar
+  certificados de sus propios hijos.
+- 7 tests nuevos en `test_certificates.py` (listar período elegible,
+  excluir `PRE_MATRICULA`, incluir `RETIRADO`, anti-IDOR de un PADRE sin
+  vínculo, descarga real con bytes que arrancan en `%PDF`, rechazar año
+  no elegible, token inválido). **176/176 tests de backend pasando.**
+
+**Frontend**:
+- `/admin/certificados` — mismo patrón que `/admin/boletines`: elegir un
+  estudiante, ver sus años elegibles (grado, fechas, estado) en una
+  tabla, botón "Descargar certificado" por fila.
+- Nuevo item "Certificados" en el nav de `AdminShell`, junto a
+  Boletines.
+
+### Validado en un navegador real
+
+Landing y `/login` confirmadas visualmente con la paleta de marca y el
+logo aplicados (capturas). Flujo de certificados de punta a punta contra
+el stack en Docker: crear año académico + grado + curso + estudiante +
+matrícula real vía API, pasarla a `MATRICULADO`, verla aparecer en
+`/admin/certificados`, descargar el PDF real (`content-type
+application/pdf`, bytes reales) y **abrir el PDF para confirmar
+visualmente el contenido** — logo, nombre de la institución, nombre del
+estudiante, año, rango de fechas, grado, fecha de emisión en español y
+línea de firma — no solo que la descarga respondiera `200`.
+
+### Sigue pendiente después de la Fase 22
+
+- Los mismos de siempre: E2E de Playwright committeado, optimización de
+  `useCurrentUser()`, paginación real en listados grandes (esta última
+  ya se sintió directamente durante la validación: la base de dev
+  acumuló 500+ estudiantes de fases anteriores y el `Select` de
+  `/admin/certificados` — igual que el de `/admin/boletines` — solo trae
+  los primeros 100).
+- Logo e insignia del PDF siguen siendo placeholders explícitos, a la
+  espera del logo real de la institución.

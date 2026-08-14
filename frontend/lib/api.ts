@@ -698,6 +698,29 @@ export function getReportDownloadUrl(id: number) {
 }
 
 // ---------------------------------------------------------------------------
+// Certificados (Fase 22)
+// ---------------------------------------------------------------------------
+
+export type CertificatePeriod = {
+  academic_year_id: number;
+  year: number;
+  grade_name: string;
+  start_date: string;
+  end_date: string;
+  status: "MATRICULADO" | "RETIRADO";
+};
+
+export function listStudentCertificates(studentId: number) {
+  return request<CertificatePeriod[]>(`/api/v1/students/${studentId}/certificates`);
+}
+
+export function getCertificateDownloadUrl(studentId: number, academicYearId: number) {
+  return request<{ url: string; expires_in: number }>(
+    `/api/v1/students/${studentId}/certificates/${academicYearId}/download-url`,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------------
 
