@@ -69,6 +69,7 @@ Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
 /admin/matriculas      Listar/crear; detalle con transición de estado y checklist
 /admin/cartera         Listar/generar mensualidades; detalle con pagos/ajustes/anulación
 /admin/boletines       Subir boletín + historial por estudiante
+/admin/certificados    Un PDF por año académico cursado/matriculado (generado al vuelo, Fase 22)
 /admin/eventos         Listar/crear; detalle con transición de estado
 /admin/mensajeria      Conversaciones con acudientes + hilo
 /admin/galeria         Álbumes + subida de fotos
@@ -109,6 +110,7 @@ fuera todavía).
 | Reverse proxy | NGINX | TLS, security headers, rate limit, routing — soporta bien ARM64. |
 | Infraestructura | Docker + Docker Compose | Suficiente para una sola VPS; Kubernetes sería sobreingeniería. |
 | Testing E2E | Playwright | Mejor soporte multiplataforma/ARM64 que Cypress; corre en los runners de CI, no en la VPS de producción. |
+| Generación de PDF | ReportLab (Fase 22) | Primera generación de PDF real del proyecto (los boletines son upload manual, no generado). Sin dependencias de sistema (a diferencia de WeasyPrint/wkhtmltopdf, que necesitan Pango/Cairo o Chromium headless), así que no complica el `Dockerfile` del backend. |
 
 ### Autenticación
 
@@ -190,13 +192,14 @@ FASE 17  Monitoring + Backups verificados               ✔ documentado (backups
 FASE 18  UI completa: panel Director + portal Acudiente ✔ completada
 FASE 19  Usuarios, roles y auditoría                    ✔ completada
 FASE 20  Edición de permisos por rol                    ✔ completada
-FASE 21  Recuperación/cambio de contraseña (UI)         ← este commit
+FASE 21  Recuperación/cambio de contraseña (UI)         ✔ completada
+FASE 22  Pulido de marca + logo + certificados por año  ← este commit
 ```
 
-**Fases 18, 19, 20 y 21** no estaban en el roadmap original de FASE 0 —
-se agregan después de cerrar la Fase 17, a solicitud explícita. La Fase
-18 resuelve el hueco documentado en la sección "Frontend — rutas"
-(arriba): `/admin` y `/portal` eran solo placeholders pese a que toda la
+**Fases 18 a 22** no estaban en el roadmap original de FASE 0 — se
+agregan después de cerrar la Fase 17, a solicitud explícita. La Fase 18
+resuelve el hueco documentado en la sección "Frontend — rutas" (arriba):
+`/admin` y `/portal` eran solo placeholders pese a que toda la
 funcionalidad de negocio ya existía y estaba probada en la API. La Fase 19
 resuelve el hueco operativo que quedó documentado en API.md tras la Fase
 14: no había ninguna forma de que un Director gestionara otras cuentas ni
@@ -209,9 +212,13 @@ nuevo. La Fase 21 resuelve un hueco distinto, encontrado al auditar si
 endpoints de recuperar/restablecer/cambiar contraseña sin ninguna
 pantalla — `/login` no dejaba avanzar a un usuario con
 `must_change_password: true`, solo le mostraba un mensaje pidiéndole
-contactar al Director. Detalle completo de las cuatro (qué se construyó,
-qué se validó de verdad contra el backend real, y qué queda fuera
-todavía) en `progress.md`.
+contactar al Director. La Fase 22 responde feedback directo del cliente
+sobre la Fase 18 (colores de marca no aplicados de forma consistente en
+la landing/login, falta de un logo, diseño "muy minimalista") y agrega
+una feature nueva sin precedente en el roadmap: certificados en PDF, uno
+por cada año académico que un estudiante cursó o en el que quedó
+matriculado. Detalle completo (qué se construyó, qué se validó de verdad
+contra el backend real, y qué queda fuera todavía) en `progress.md`.
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
 (Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,

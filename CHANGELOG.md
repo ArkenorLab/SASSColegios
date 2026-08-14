@@ -322,8 +322,48 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     login con la contraseña nueva → cambiarla voluntariamente desde el
     link del panel → confirmar que la sesión vieja quedó invalidada
     (login de nuevo requerido) → login con la contraseña restaurada.
-  - 13 tests nuevos, 164/164 tests de backend pasando (dos corridas
-    consecutivas), lint/type-check/build limpios en el frontend.
+- Fase 22 — Pulido de marca, logo placeholder y certificados por año:
+  responde feedback directo del cliente (colores de marca no aplicados
+  de forma consistente, diseño "muy minimalista", falta de un logo) y
+  agrega una feature nueva sin precedente en el roadmap.
+  - Frontend — marca: `components/Logo.tsx` (insignia circular
+    placeholder + wordmark, reutilizable, con variante clara/oscura)
+    reemplaza el texto plano "Happy Face" en los 9 puntos de la UI donde
+    aparecía. Corregidos los colores genéricos de Tailwind
+    (`bg-gray-900`, `text-red-600`) que habían quedado en la landing
+    pública y en el botón/error de `/login` — ahora usan la paleta de
+    marca (`brand-turquoise`/`brand-yellow`/`brand-red`) igual que el
+    resto del panel. Landing con hero en degradé turquí, acentos de
+    color por módulo y footer turquí oscuro; páginas de login/activar-
+    cuenta/recuperar-restablecer-cambiar-contraseña con borde superior
+    de acento y sombra más marcada. Mismo layout de siempre — sin
+    restructurar, solo más pulido, según lo acordado con el cliente.
+  - Backend — certificados: primera generación de PDF real del proyecto
+    (los boletines son upload manual, no generado) — se agrega
+    `reportlab` como dependencia nueva, sin requerir dependencias de
+    sistema. `GET /api/v1/students/{id}/certificates` lista los años
+    académicos elegibles de un estudiante (matrícula en estado
+    `MATRICULADO` o `RETIRADO` — un retiro a mitad de año también da
+    derecho al certificado de ese año, decisión de negocio confirmada
+    explícitamente), con el grado cursado y el rango de fechas de ese
+    año. `GET /api/v1/students/{id}/certificates/{academic_year_id}/
+    download-url` + `GET /api/v1/certificates/download/{token}` — mismo
+    patrón de URL firmada que boletines/galería, pero el PDF se genera
+    al vuelo en cada descarga (no se persiste en `FileStorage`, el token
+    carga los datos necesarios para regenerarlo). Sin permiso nuevo ni
+    reseed: reutiliza `reports:read` con la misma primitiva anti-IDOR
+    (`user_can_view_student`) que ya protege boletines/matrículas/
+    cartera. 7 tests nuevos. 176/176 tests de backend pasando.
+  - Frontend — certificados: `/admin/certificados` — elegir un
+    estudiante, ver sus años elegibles con grado/fechas/estado, y
+    descargar el PDF de cualquiera de ellos.
+  - Validado en un navegador real de punta a punta: crear año académico
+    + grado + curso + estudiante + matrícula real vía API, pasarla a
+    `MATRICULADO`, listar el período elegible en `/admin/certificados`,
+    descargar el PDF real y confirmarlo visualmente (logo, nombre de la
+    institución, datos del estudiante, rango de fechas, grado, fecha de
+    emisión en español, línea de firma) — no solo que la descarga
+    respondiera `200`.
 
 ### Fixed
 
