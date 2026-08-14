@@ -364,6 +364,34 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     institución, datos del estudiante, rango de fechas, grado, fecha de
     emisión en español, línea de firma) — no solo que la descarga
     respondiera `200`.
+- Fase 23 — Paginación real en listados grandes: resuelve el pendiente
+  que venía repitiéndose desde la Fase 18. Auditoría confirmó que el
+  backend ya paginaba de verdad en 6 de 9 dominios (estudiantes,
+  acudientes, matrículas, cartera, usuarios, auditoría — cada uno con
+  `page`/`page_size`, `LIMIT/OFFSET` + `count()`, respuesta `{items,
+  meta}`), pero el frontend descartaba el `meta` y pedía todo de una
+  vez; se volvió un bug real en la Fase 22 al acumular 500+ estudiantes
+  en desarrollo, cuando el `<select>` plano de estudiante en boletines/
+  certificados/cartera dejó de traer a la mayoría (solo los primeros
+  100). Eventos/mensajería/galería quedan **fuera de esta fase** por
+  decisión conjunta con el cliente — no paginan en el backend todavía y
+  hoy son listas chicas sin problema real.
+  - `components/ui.tsx`: `Pagination` nuevo (botones Anterior/Siguiente
+    + indicador de página, no se renderiza si hay una sola página) —
+    agregado a estudiantes/acudientes/matrículas/cartera/usuarios/
+    auditoría, sin tocar el backend (ya devolvía `meta` completo).
+  - `components/StudentPicker.tsx` (nuevo): combobox con buscador contra
+    `GET /students?q=...` (debounce 250ms, mismo patrón que ya usan
+    estudiantes/acudientes/auditoría) — reemplaza el `<select>` plano en
+    los 3 puntos donde realmente fallaba: `/admin/boletines`,
+    `/admin/certificados`, y el formulario de nueva mensualidad en
+    `/admin/cartera`.
+  - Validado en un navegador real contra la base de dev real (500
+    estudiantes, 2789 registros de auditoría, 92 acudientes): confirmado
+    que "Siguiente" en estudiantes/auditoría trae nombres/registros
+    distintos (paginación real, no solo cliente), y que el buscador de
+    estudiante encuentra a alguien que estaba más allá de la posición
+    100 (invisible antes de esta fase) en los 3 formularios corregidos.
 
 ### Fixed
 

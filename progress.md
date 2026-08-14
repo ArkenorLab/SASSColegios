@@ -1,6 +1,7 @@
 # Progreso — UI completa (Fase 18), Usuarios/Roles/Auditoría (Fase 19),
 # Edición de permisos por rol (Fase 20), Recuperación/cambio de
-# contraseña (Fase 21) y Marca + Certificados (Fase 22)
+# contraseña (Fase 21), Marca + Certificados (Fase 22) y Paginación
+# real (Fase 23)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -394,11 +395,68 @@ línea de firma — no solo que la descarga respondiera `200`.
 
 ### Sigue pendiente después de la Fase 22
 
-- Los mismos de siempre: E2E de Playwright committeado, optimización de
-  `useCurrentUser()`, paginación real en listados grandes (esta última
-  ya se sintió directamente durante la validación: la base de dev
-  acumuló 500+ estudiantes de fases anteriores y el `Select` de
-  `/admin/certificados` — igual que el de `/admin/boletines` — solo trae
-  los primeros 100).
+- ~~Paginación real en listados grandes~~ — **construido** en la Fase 23
+  (ver abajo).
+- E2E de Playwright committeado, optimización de `useCurrentUser()` —
+  siguen pendientes.
 - Logo e insignia del PDF siguen siendo placeholders explícitos, a la
   espera del logo real de la institución.
+
+## Fase 23 — Paginación real en listados grandes
+
+Resuelve el pendiente que venía repitiéndose desde la Fase 18, y que se
+volvió un bug real y visible en la Fase 22: la base de dev acumuló 500+
+estudiantes, y el `<select>` plano de estudiante en `/admin/boletines`,
+`/admin/certificados` y el formulario de nueva mensualidad de
+`/admin/cartera` solo traía los primeros 100 — la mayoría de estudiantes
+no se podían seleccionar.
+
+Auditoría previa confirmó que el backend **ya paginaba de verdad** en 6
+de 9 dominios (estudiantes, acudientes, matrículas, cartera, usuarios,
+auditoría — cada uno con `page`/`page_size`, `LIMIT/OFFSET` + `count()`
+en el repositorio, respuesta `{items, meta: {page, page_size, total,
+pages}}`), pero el frontend recibía ese `meta` y lo descartaba: pedía
+`page_size` grande de una sola vez y no tenía ningún control de
+paginación. **Decisión conjunta con el cliente**: eventos, mensajería y
+galería quedan fuera de esta fase — no paginan en el backend todavía
+(haría falta repo + endpoint + schema nuevo para cada uno) y hoy son
+listas chicas sin problema real; no es un olvido, es alcance acordado
+explícitamente.
+
+### Qué se construyó
+
+- `frontend/components/ui.tsx` — `Pagination` nuevo: botones "Anterior"/
+  "Siguiente" + indicador "Página X de Y — Z en total", no se renderiza
+  si hay una sola página. Agregado a `/admin/estudiantes`,
+  `/admin/acudientes`, `/admin/matriculas`, `/admin/cartera`,
+  `/admin/usuarios`, `/admin/auditoria` — en las seis, cambiar un filtro
+  (búsqueda, estado, acción) vuelve a la página 1 para no quedar en una
+  página vacía. Cero cambios de backend: todo lo necesario ya existía.
+- `frontend/components/StudentPicker.tsx` (nuevo) — combobox con
+  buscador contra `GET /students?q=...` (debounce 250ms, mismo patrón
+  que ya usan estudiantes/acudientes/auditoría). Reemplaza el `<select>`
+  plano en los 3 puntos donde realmente fallaba: `/admin/boletines`,
+  `/admin/certificados`, y `NewChargeForm` en `/admin/cartera`.
+
+### Validado en un navegador real
+
+Contra la base de dev real (sin necesidad de armar datos nuevos — ya
+tenía 500 estudiantes, 2789 registros de auditoría, 92 acudientes):
+`/admin/estudiantes` muestra "Página 1 de 10 — 500 en total", y hacer
+clic en "Siguiente" trae nombres distintos de verdad (confirmado
+comparando el contenido de la tabla antes/después, no solo que el
+número de página cambiara). `/admin/auditoria` con 2789 registros/28
+páginas, `/admin/acudientes` con 92/2 páginas, mismo comportamiento.
+Buscar "Gómez" en `/admin/boletines`, `/admin/certificados` y el
+formulario de `/admin/cartera` encuentra y selecciona correctamente a
+una estudiante que estaba más allá de la posición 100 alfabéticamente
+—invisible en el `<select>` viejo— en los tres lugares.
+
+### Sigue pendiente después de la Fase 23
+
+- E2E de Playwright committeado, optimización de `useCurrentUser()` —
+  siguen sin resolverse.
+- Eventos/mensajería/galería sin paginación real en el backend — fuera
+  de alcance por decisión explícita, no un olvido (ver arriba).
+- Logo e insignia del PDF siguen siendo placeholders, a la espera del
+  logo real de la institución.

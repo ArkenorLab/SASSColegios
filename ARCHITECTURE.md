@@ -193,10 +193,11 @@ FASE 18  UI completa: panel Director + portal Acudiente ✔ completada
 FASE 19  Usuarios, roles y auditoría                    ✔ completada
 FASE 20  Edición de permisos por rol                    ✔ completada
 FASE 21  Recuperación/cambio de contraseña (UI)         ✔ completada
-FASE 22  Pulido de marca + logo + certificados por año  ← este commit
+FASE 22  Pulido de marca + logo + certificados por año  ✔ completada
+FASE 23  Paginación real en listados grandes            ← este commit
 ```
 
-**Fases 18 a 22** no estaban en el roadmap original de FASE 0 — se
+**Fases 18 a 23** no estaban en el roadmap original de FASE 0 — se
 agregan después de cerrar la Fase 17, a solicitud explícita. La Fase 18
 resuelve el hueco documentado en la sección "Frontend — rutas" (arriba):
 `/admin` y `/portal` eran solo placeholders pese a que toda la
@@ -217,8 +218,14 @@ sobre la Fase 18 (colores de marca no aplicados de forma consistente en
 la landing/login, falta de un logo, diseño "muy minimalista") y agrega
 una feature nueva sin precedente en el roadmap: certificados en PDF, uno
 por cada año académico que un estudiante cursó o en el que quedó
-matriculado. Detalle completo (qué se construyó, qué se validó de verdad
-contra el backend real, y qué queda fuera todavía) en `progress.md`.
+matriculado. La Fase 23 resuelve el pendiente de "paginación real en
+listados grandes" que venía repitiéndose desde la Fase 18 — el backend ya
+paginaba de verdad en 6 de 9 dominios, pero el frontend descartaba el
+`meta` y pedía todo de una vez; se volvió un bug real en la Fase 22
+cuando la base de dev acumuló 500+ estudiantes y el buscador de
+boletines/certificados/cartera dejó de encontrar a la mayoría. Detalle
+completo (qué se construyó, qué se validó de verdad contra el backend
+real, y qué queda fuera todavía) en `progress.md`.
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
 (Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,
