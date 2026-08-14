@@ -1,4 +1,5 @@
-# Progreso — UI completa (Fase 18) y Usuarios/Roles/Auditoría (Fase 19)
+# Progreso — UI completa (Fase 18), Usuarios/Roles/Auditoría (Fase 19)
+# y Edición de permisos por rol (Fase 20)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -172,8 +173,72 @@ paleta de colores en ambas pantallas nuevas.
 
 ### Sigue pendiente después de la Fase 19
 
-- Pantalla para que un Director edite los permisos de un rol (hoy
-  `GET /roles` es de solo lectura — cambiar permisos requiere tocar
-  `scripts/seed.py` y correr el seed de nuevo).
+- ~~Pantalla para que un Director edite los permisos de un rol~~ —
+  **construido** en la Fase 20 (ver abajo).
 - E2E committeado, optimización de `useCurrentUser()`, paginación real —
   los tres puntos que ya quedaban pendientes de la Fase 18.
+
+## Fase 20 — Edición de permisos por rol
+
+Resuelve el primero de los tres pendientes de arriba: hasta ahora
+`GET /api/v1/roles` era de solo lectura, así que cambiar qué puede hacer
+un rol (DIRECTOR/DOCENTE/PADRE/ESTUDIANTE) requería editar
+`backend/scripts/seed.py` a mano y correr el seed de nuevo.
+
+### Backend
+
+- `PUT /api/v1/roles/{id}/permissions` — reemplaza la lista completa de
+  permisos de un rol. Mismo permiso `users:manage` que el resto de
+  `/api/v1/users` y `/api/v1/roles`.
+- `app/services/roles.py` (archivo nuevo — hasta ahora solo existía un
+  repositorio de lectura, sin service): valida que todos los códigos de
+  permiso enviados existan (`400` si no), y aplica un guardrail antes de
+  guardar. El riesgo real identificado: como el modelo es
+  **rol → permisos** (no usuario → permisos), el peligro no es que un
+  Director se quite permisos a sí mismo — eso ya lo cubre
+  `SelfStatusChangeError`, pero es específico de *estado de cuenta*, no
+  de permisos —, sino que le quite `users:manage` al rol DIRECTOR
+  completo y **nadie** en la institución pueda volver a gestionar
+  usuarios ni roles, ni deshacer el propio cambio. El guardrail es
+  genérico, no hardcodeado al rol DIRECTOR: antes de guardar, verifica
+  que **algún rol distinto al que se está editando** siga teniendo
+  `users:manage`; si el cambio dejaría el sistema en cero roles con ese
+  permiso, se rechaza con `400`.
+- Cada cambio válido queda en el log de auditoría
+  (`role_permissions_updated`, con los permisos antes/después y el
+  `resource_id` del rol).
+- 5 tests nuevos en `test_roles.py` (actualizar permisos con éxito,
+  rechazar sin el permiso `users:manage`, rechazar un código de permiso
+  desconocido, bloquear el intento de dejar el sistema sin ningún rol
+  con `users:manage`, y que el cambio aparezca en la auditoría real vía
+  `GET /audit-logs`). 169/169 tests de backend pasando.
+
+### Frontend
+
+- `/admin/roles` — una tarjeta por rol con un checkbox por cada permiso
+  del catálogo (24 permisos) y un botón "Guardar permisos" por rol. La
+  lista de permisos no está hardcodeada en el frontend: se arma
+  dinámicamente a partir de la unión de lo que devuelve
+  `GET /api/v1/roles`, para no tener que mantenerla sincronizada a mano
+  con `scripts/seed.py`.
+- Nuevo item "Roles" en el nav de `AdminShell`, entre Usuarios y
+  Auditoría.
+
+### Validado en un navegador real
+
+Contra el stack completo en Docker (`docker-compose.dev.yml`), login como
+Director → `/admin/roles` → activar `gallery:write` en DOCENTE (no lo
+tenía) → guardar → recargar la página y confirmar que persiste (con
+inspección de red: `PUT .../permissions` con `200` real) → revertir el
+cambio → intentar quitarle `users:manage` al rol DIRECTOR → la API
+responde `400` real, la pantalla muestra el mensaje de error devuelto por
+el backend (no uno genérico) y, tras recargar, `users:manage` sigue
+presente en DIRECTOR — el guardrail funcionó de punta a punta, no solo en
+los tests.
+
+### Sigue pendiente después de la Fase 20
+
+- Los mismos tres puntos que ya quedaban pendientes desde la Fase 18: E2E
+  de Playwright committeado (esta fase también se validó con un script
+  ad-hoc, no committeado), optimización de `useCurrentUser()`, paginación
+  real en listados grandes.
