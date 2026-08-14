@@ -127,12 +127,41 @@ Enlace de activación de un solo uso con expiración de 48 horas (el padre
 define su propia contraseña), no contraseña temporal generada por el sistema
 — ver `app.services.guardians.request_account_creation`/`activate_account`.
 
-### Multi-institución
+### Multi-institución (SaaS)
 
-Hoy solo existe Happy Face. El esquema de datos incluye `institution_id` en
-todas las tablas de negocio desde la Fase 3 (bajo costo, evita una migración
-destructiva si se agrega una segunda institución), pero **no** se construye
-UI ni lógica de cambio de institución todavía.
+**Confirmado con el cliente: el producto es un SaaS multi-tenant** — la
+visión de negocio no es una sola instalación para Happy Face, sino una
+plataforma que distintas guarderías/colegios puedan usar, cada una con
+sus propios datos aislados. Hoy, en la práctica, la implementación sigue
+siendo single-tenant: solo existe la institución Happy Face (sembrada por
+`scripts/seed.py`), y varias piezas construidas hasta la Fase 23 asumen
+implícitamente una sola institución:
+
+- **Branding hardcodeado**: `frontend/components/Logo.tsx` y el texto
+  "Happy Face" están fijos en el código (landing, login, shells, el PDF
+  de certificados en `backend/app/services/certificates.py`) — no salen
+  de un campo de `Institution`. Una segunda institución vería el nombre
+  y el logo de Happy Face.
+- **Sin onboarding**: no existe ningún flujo para que una institución
+  nueva se registre (crear su `Institution` + su primer usuario
+  DIRECTOR) — hoy esa fila solo se crea a mano vía `scripts/seed.py`.
+- **Sin selector de institución**: el login no distingue institución
+  (ni por subdominio, ni por selector, ni de ninguna otra forma) — cada
+  usuario resuelve su institución a través de `User.institution_id`, sin
+  ningún punto de entrada explícito por tenant.
+- **Aislamiento no auditado con datos reales de más de un tenant**: el
+  esquema de datos sí incluye `institution_id` en todas las tablas de
+  negocio desde la Fase 3 (bajo costo, evita una migración destructiva
+  más adelante) y los repositorios ya filtran por `institution_id` en
+  las consultas existentes, pero nunca se probó end-to-end con dos
+  instituciones reales conviviendo — no hay auditoría que confirme que
+  ningún endpoint deja escapar datos entre tenants.
+
+Ninguno de estos puntos está resuelto todavía — quedan documentados aquí
+como el trabajo real pendiente para operar como SaaS, a abordar en una
+fase futura cuando el negocio decida priorizarlo (branding por tenant,
+onboarding de instituciones, y auditoría de aislamiento son los tres
+candidatos más directos, en ese o en otro orden según necesidad).
 
 ## Base de datos compartida en el VPS
 
