@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { Logo } from "@/components/Logo";
 import { logout } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import { Spinner } from "@/components/ui";
@@ -36,8 +37,8 @@ export function PortalShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link href="/portal" className="text-lg font-bold text-brand-turquoise-700">
-            Happy Face
+          <Link href="/portal">
+            <Logo />
           </Link>
           <nav className="flex items-center gap-4">
             {NAV_ITEMS.map((item) => {

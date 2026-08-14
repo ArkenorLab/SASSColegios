@@ -3,6 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { Logo } from "@/components/Logo";
 import { ApiError, resetPassword } from "@/lib/api";
 
 function ResetPasswordForm() {
@@ -33,14 +34,14 @@ function ResetPasswordForm() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-6">
-      <Link href="/" className="text-lg font-semibold text-gray-900">
-        Happy Face
+    <main className="flex min-h-screen flex-col items-center justify-center gap-8 bg-gray-50 p-6">
+      <Link href="/">
+        <Logo size="lg" />
       </Link>
 
       <form
         onSubmit={handleSubmit}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-gray-100 p-6 shadow-sm"
+        className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-t-4 border-gray-100 border-t-brand-turquoise-500 bg-white p-8 shadow-md"
       >
         <h1 className="text-xl font-semibold text-gray-900">Restablecer contraseña</h1>
         <p className="text-sm text-gray-600">
@@ -53,7 +54,7 @@ function ResetPasswordForm() {
             required
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500"
           />
         </label>
 
@@ -65,7 +66,7 @@ function ResetPasswordForm() {
             minLength={10}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500"
           />
         </label>
 
@@ -77,7 +78,7 @@ function ResetPasswordForm() {
             minLength={10}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900"
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500"
           />
         </label>
 

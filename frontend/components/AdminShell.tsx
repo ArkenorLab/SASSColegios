@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { Logo } from "@/components/Logo";
 import { logout } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import { Spinner } from "@/components/ui";
@@ -15,6 +16,7 @@ const NAV_ITEMS = [
   { href: "/admin/matriculas", label: "Matrículas" },
   { href: "/admin/cartera", label: "Cartera" },
   { href: "/admin/boletines", label: "Boletines" },
+  { href: "/admin/certificados", label: "Certificados" },
   { href: "/admin/eventos", label: "Eventos" },
   { href: "/admin/mensajeria", label: "Mensajería" },
   { href: "/admin/galeria", label: "Galería" },
@@ -44,7 +46,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <aside className="flex w-60 flex-col border-r border-gray-200 bg-brand-turquoise-700 text-white">
-        <div className="px-5 py-5 text-lg font-bold">Happy Face</div>
+        <div className="px-5 py-5">
+          <Logo dark size="sm" />
+        </div>
         <nav className="flex-1 space-y-1 px-3">
           {NAV_ITEMS.map((item) => {
             const active = item.href === "/admin" ? pathname === "/admin" : pathname.startsWith(item.href);
