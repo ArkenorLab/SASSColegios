@@ -291,6 +291,37 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     `users:manage` al rol DIRECTOR y confirmar que la API responde `400`,
     la UI muestra el mensaje de error real (no uno genérico) y el cambio
     no se guarda.
+- Fase 21 — Recuperación/cambio de contraseña (UI): resuelve un hueco
+  distinto a los anteriores, encontrado al auditar si "ya estaban todas
+  las vistas" — el backend tenía desde la Fase 4 los endpoints
+  `forgot-password`/`reset-password`/`change-password` sin ninguna
+  pantalla. `/login` ni tenía un enlace de recuperación, y un usuario con
+  `must_change_password: true` quedaba bloqueado con un mensaje pidiendo
+  contactar al Director en vez de poder resolverlo él mismo.
+  - Frontend: `/recuperar-contrasena` (pide el enlace, siempre muestra el
+    mensaje genérico anti-enumeración que ya devolvía el backend),
+    `/restablecer-contrasena` (mismo patrón que `/activar-cuenta`: token
+    precargado desde la URL, editable), `/cambiar-contrasena` (requiere
+    sesión activa vía `useCurrentUser()`; es también el destino real del
+    cambio obligatorio — `/login` ahora redirige ahí en vez de bloquear
+    con un mensaje). Link "¿Olvidaste tu contraseña?" en `/login` y
+    "Cambiar contraseña" en `AdminShell`/`PortalShell`. Los avisos de
+    éxito tras restablecer/cambiar (`/login?notice=...`) reusan el
+    `message` que devuelve la propia API, no texto hardcodeado en el
+    frontend. No se tocó nada del backend — los 3 endpoints y sus tests
+    ya existían y estaban cubiertos.
+  - Corrección de documentación: `API.md` describía el token de
+    `reset-password` como "de un solo uso", pero es un JWT firmado
+    stateless que no se marca como usado — un mismo token es válido
+    varias veces dentro de la hora de vigencia. Corregido, y el frontend
+    no promete "este enlace ya fue usado" en ningún mensaje.
+  - Validado en un navegador real de punta a punta: pedir recuperación →
+    extraer el token real del log de desarrollo del backend → intentar
+    restablecer con un token inventado (`400` real, mensaje real) →
+    restablecer con el token real → caer en `/login` con el aviso →
+    login con la contraseña nueva → cambiarla voluntariamente desde el
+    link del panel → confirmar que la sesión vieja quedó invalidada
+    (login de nuevo requerido) → login con la contraseña restaurada.
   - 13 tests nuevos, 164/164 tests de backend pasando (dos corridas
     consecutivas), lint/type-check/build limpios en el frontend.
 

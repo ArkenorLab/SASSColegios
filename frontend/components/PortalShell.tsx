@@ -57,6 +57,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
               );
             })}
             <span className="hidden text-sm text-gray-500 sm:inline">{state.user.email}</span>
+            <Link
+              href="/cambiar-contrasena"
+              className="text-sm font-medium text-gray-700 hover:text-brand-turquoise-700"
+            >
+              Cambiar contraseña
+            </Link>
             <button
               onClick={handleLogout}
               className="text-sm font-medium text-brand-red-600 hover:text-brand-red-700"
