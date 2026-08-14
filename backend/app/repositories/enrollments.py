@@ -3,7 +3,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.enums import EnrollmentStatus
-from app.db.models import Enrollment, EnrollmentDocument, Student, StudentGuardian
+from app.db.models import (
+    AcademicYear,
+    Course,
+    Enrollment,
+    EnrollmentDocument,
+    Grade,
+    Student,
+    StudentGuardian,
+)
 
 
 async def get_by_id(db: AsyncSession, institution_id: int, enrollment_id: int) -> Enrollment | None:
@@ -31,6 +39,26 @@ async def list_for_student(db: AsyncSession, student_id: int) -> list[Enrollment
         .order_by(Enrollment.academic_year_id.desc())
     )
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def list_for_student_with_grade(
+    db: AsyncSession, student_id: int
+) -> list[tuple[Enrollment, AcademicYear, Grade]]:
+    """Historial de matrículas de un estudiante con el año académico y el
+
+    grado cursado en cada una — usado para certificados por año (Fase 22).
+    El grado no vive en `Enrollment` directamente: se resuelve vía
+    `Enrollment.course_id -> Course.grade_id -> Grade`.
+    """
+    stmt = (
+        select(Enrollment, AcademicYear, Grade)
+        .join(AcademicYear, AcademicYear.id == Enrollment.academic_year_id)
+        .join(Course, Course.id == Enrollment.course_id)
+        .join(Grade, Grade.id == Course.grade_id)
+        .where(Enrollment.student_id == student_id, Enrollment.deleted_at.is_(None))
+        .order_by(AcademicYear.year)
+    )
+    return [(row[0], row[1], row[2]) for row in (await db.execute(stmt)).all()]
 
 
 async def search(

@@ -5,6 +5,7 @@ from app.api.v1 import (
     audit,
     auth,
     billing,
+    certificates,
     dashboard,
     enrollments,
     events,
@@ -25,6 +26,7 @@ api_router.include_router(academic.router)
 api_router.include_router(enrollments.router)
 api_router.include_router(billing.router)
 api_router.include_router(reports.router)
+api_router.include_router(certificates.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(events.router)
 api_router.include_router(messaging.router)
