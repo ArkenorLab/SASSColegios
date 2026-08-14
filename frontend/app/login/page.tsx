@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ApiError, landingPathForRole, login } from "@/lib/api";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const notice = searchParams.get("notice");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -20,12 +22,7 @@ export default function LoginPage() {
     try {
       const user = await login(email, password, rememberMe);
       if (user.must_change_password) {
-        // El cambio de contraseña obligatorio se implementa como su propia
-        // pantalla en una fase futura de UI; por ahora se informa en vez de
-        // dejar al usuario adivinar por qué no puede continuar.
-        setError(
-          "Debe cambiar su contraseña antes de continuar. Contacte al director de la institución.",
-        );
+        router.push("/cambiar-contrasena?forced=1");
         return;
       }
       router.push(landingPathForRole(user.role));
@@ -51,6 +48,8 @@ export default function LoginPage() {
         className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-gray-100 p-6 shadow-sm"
       >
         <h1 className="text-xl font-semibold text-gray-900">Iniciar sesión</h1>
+
+        {notice && <p className="text-sm text-brand-turquoise-700">{notice}</p>}
 
         <label className="flex flex-col gap-1 text-sm text-gray-700">
           Correo electrónico
@@ -98,7 +97,19 @@ export default function LoginPage() {
         >
           {submitting ? "Ingresando..." : "Ingresar"}
         </button>
+
+        <Link href="/recuperar-contrasena" className="text-center text-sm text-gray-600 hover:underline">
+          ¿Olvidaste tu contraseña?
+        </Link>
       </form>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }

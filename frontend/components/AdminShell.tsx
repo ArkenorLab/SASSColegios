@@ -63,6 +63,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="border-t border-white/20 px-5 py-4 text-sm">
           <p className="truncate text-white/80">{state.user.email}</p>
+          <Link href="/cambiar-contrasena" className="mt-2 block text-white/90 underline hover:text-white">
+            Cambiar contraseña
+          </Link>
           <button onClick={handleLogout} className="mt-2 text-white/90 underline hover:text-white">
             Cerrar sesión
           </button>
