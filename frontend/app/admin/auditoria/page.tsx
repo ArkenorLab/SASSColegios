@@ -2,22 +2,27 @@
 
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { Badge, EmptyState, Input, PageHeader, Spinner, Table, Td, Th, formatDateTime } from "@/components/ui";
-import { ApiError, listAuditLogs, type AuditLogPublic } from "@/lib/api";
+import { Badge, EmptyState, Input, PageHeader, Pagination, Spinner, Table, Td, Th, formatDateTime } from "@/components/ui";
+import { ApiError, listAuditLogs, type AuditLogPublic, type PageMeta } from "@/lib/api";
 
 export default function AuditLogPage() {
   const [items, setItems] = useState<AuditLogPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [action, setAction] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      listAuditLogs({ action: action || undefined, page_size: 100 })
-        .then((page) => setItems(page.items))
+      listAuditLogs({ action: action || undefined, page, page_size: 100 })
+        .then((res) => {
+          setItems(res.items);
+          setMeta(res.meta);
+        })
         .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la auditoría."));
     }, 250);
     return () => clearTimeout(timeout);
-  }, [action]);
+  }, [action, page]);
 
   return (
     <AdminShell>
@@ -27,7 +32,10 @@ export default function AuditLogPage() {
         <Input
           placeholder="Filtrar por acción (ej. student_created)..."
           value={action}
-          onChange={(e) => setAction(e.target.value)}
+          onChange={(e) => {
+            setAction(e.target.value);
+            setPage(1);
+          }}
           className="max-w-xs"
         />
       </div>
@@ -72,6 +80,7 @@ export default function AuditLogPage() {
             </tbody>
           </Table>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );

@@ -10,6 +10,7 @@ import {
   Field,
   Input,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
   Table,
@@ -21,6 +22,7 @@ import {
   changeUserStatus,
   inviteStaffUser,
   listUsers,
+  type PageMeta,
   type StaffUserPublic,
   type UserStatus,
 } from "@/lib/api";
@@ -78,15 +80,20 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
 
 export default function UsersPage() {
   const [items, setItems] = useState<StaffUserPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
 
   function reload() {
-    listUsers({ page_size: 100 })
-      .then((page) => setItems(page.items))
+    listUsers({ page, page_size: 100 })
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la lista."));
   }
 
-  useEffect(reload, []);
+  useEffect(reload, [page]);
 
   async function handleStatusChange(id: number, status: UserStatus) {
     try {
@@ -153,6 +160,7 @@ export default function UsersPage() {
             </tbody>
           </Table>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );

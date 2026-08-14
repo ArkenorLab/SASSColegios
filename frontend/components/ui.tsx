@@ -223,6 +223,35 @@ export function Td({ children, className = "" }: { children?: ReactNode; classNa
   return <td className={`border-b border-gray-100 px-4 py-2 text-gray-800 ${className}`}>{children}</td>;
 }
 
+export function Pagination({
+  page,
+  pages,
+  total,
+  onPageChange,
+}: {
+  page: number;
+  pages: number;
+  total: number;
+  onPageChange: (page: number) => void;
+}) {
+  if (pages <= 1) return null;
+  return (
+    <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
+      <span>
+        Página {page} de {pages} — {total} en total
+      </span>
+      <div className="flex gap-2">
+        <Button variant="secondary" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+          Anterior
+        </Button>
+        <Button variant="secondary" disabled={page >= pages} onClick={() => onPageChange(page + 1)}>
+          Siguiente
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function formatCurrency(value: string | number): string {
   const num = typeof value === "string" ? Number(value) : value;
   return num.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });

@@ -2,42 +2,38 @@
 
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { Alert, Badge, Button, Card, EmptyState, Field, PageHeader, Select, Table, Td, Th, formatDate } from "@/components/ui";
+import { StudentPicker } from "@/components/StudentPicker";
+import { Alert, Badge, Button, Card, EmptyState, Field, PageHeader, Table, Td, Th, formatDate } from "@/components/ui";
 import {
   ApiError,
   getCertificateDownloadUrl,
   listStudentCertificates,
-  listStudents,
   type CertificatePeriod,
   type StudentListItem,
 } from "@/lib/api";
 
 export default function CertificatesPage() {
-  const [students, setStudents] = useState<StudentListItem[]>([]);
-  const [studentId, setStudentId] = useState("");
+  const [student, setStudent] = useState<StudentListItem | null>(null);
   const [periods, setPeriods] = useState<CertificatePeriod[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadingYearId, setDownloadingYearId] = useState<number | null>(null);
 
   useEffect(() => {
-    listStudents({ page_size: 100 }).then((page) => setStudents(page.items));
-  }, []);
-
-  useEffect(() => {
-    const request = studentId ? listStudentCertificates(Number(studentId)) : Promise.resolve(null);
+    const request = student ? listStudentCertificates(student.id) : Promise.resolve(null);
     request
       .then((data) => {
         setPeriods(data);
         setError(null);
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar el historial."));
-  }, [studentId]);
+  }, [student]);
 
   async function handleDownload(academicYearId: number) {
+    if (!student) return;
     setError(null);
     setDownloadingYearId(academicYearId);
     try {
-      const res = await getCertificateDownloadUrl(Number(studentId), academicYearId);
+      const res = await getCertificateDownloadUrl(student.id, academicYearId);
       window.open(res.url, "_blank");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo generar el certificado.");
@@ -55,20 +51,13 @@ export default function CertificatesPage() {
 
       <Card className="mt-4 max-w-xl">
         <Field label="Estudiante">
-          <Select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-            <option value="">Seleccionar...</option>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.first_name} {s.last_name}
-              </option>
-            ))}
-          </Select>
+          <StudentPicker onSelect={setStudent} />
         </Field>
       </Card>
 
       {error && <Alert className="mt-4 max-w-xl">{error}</Alert>}
 
-      {studentId && periods && (
+      {student && periods && (
         <Card className="mt-6 max-w-2xl">
           <h2 className="font-semibold text-gray-900">Años elegibles para certificado</h2>
           {periods.length === 0 ? (

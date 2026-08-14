@@ -3,22 +3,27 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
-import { Badge, EmptyState, Input, LinkButton, PageHeader, Spinner, Table, Td, Th } from "@/components/ui";
-import { ApiError, listGuardians, type GuardianPublic } from "@/lib/api";
+import { Badge, EmptyState, Input, LinkButton, PageHeader, Pagination, Spinner, Table, Td, Th } from "@/components/ui";
+import { ApiError, listGuardians, type GuardianPublic, type PageMeta } from "@/lib/api";
 
 export default function GuardiansPage() {
   const [items, setItems] = useState<GuardianPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
-      listGuardians({ q: q || undefined, page_size: 50 })
-        .then((page) => setItems(page.items))
+      listGuardians({ q: q || undefined, page, page_size: 50 })
+        .then((res) => {
+          setItems(res.items);
+          setMeta(res.meta);
+        })
         .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la lista."));
     }, 250);
     return () => clearTimeout(timeout);
-  }, [q]);
+  }, [q, page]);
 
   return (
     <AdminShell>
@@ -31,7 +36,10 @@ export default function GuardiansPage() {
         <Input
           placeholder="Buscar por nombre o documento..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
           className="max-w-xs"
         />
       </div>
@@ -75,6 +83,7 @@ export default function GuardiansPage() {
             </tbody>
           </Table>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );
