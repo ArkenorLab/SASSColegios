@@ -26,3 +26,7 @@ class RolePublic(BaseModel):
             description=obj.description,
             permissions=[PermissionPublic.from_model(p) for p in obj.permissions],
         )
+
+
+class RolePermissionsUpdate(BaseModel):
+    permission_codes: list[str]
