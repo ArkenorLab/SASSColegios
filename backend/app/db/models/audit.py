@@ -15,6 +15,14 @@ class AuditLog(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
+    # Nullable de verdad, no transitorio (Fase 25 — antes se dependía de
+    # un JOIN a `User` para filtrar por institución, lo que filtraba
+    # cross-tenant cualquier fila sin actor; ver auditoría de seguridad).
+    # El único caso legítimo sin institución: un login fallido con un
+    # correo que no corresponde a ninguna cuenta de ningún tenant.
+    institution_id: Mapped[int | None] = mapped_column(
+        ForeignKey("institutions.id"), default=None, index=True
+    )
     action: Mapped[str] = mapped_column(String(100))
     resource_type: Mapped[str] = mapped_column(String(100))
     resource_id: Mapped[int | None] = mapped_column(Integer, default=None)

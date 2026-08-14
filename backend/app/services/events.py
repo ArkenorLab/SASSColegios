@@ -39,6 +39,7 @@ async def create_event(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=institution_id,
         action="event_created",
         resource_type="event",
         resource_id=event.id,
@@ -60,6 +61,7 @@ async def update_event(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=event.institution_id,
         action="event_updated",
         resource_type="event",
         resource_id=event.id,
@@ -81,6 +83,7 @@ async def change_status(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=event.institution_id,
         action="event_status_changed",
         resource_type="event",
         resource_id=event.id,

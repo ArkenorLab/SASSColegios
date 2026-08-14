@@ -40,6 +40,7 @@ async def get_or_create_conversation_for_padre(
     await record_audit_event(
         db,
         user_id=padre.id,
+        institution_id=padre.institution_id,
         action="conversation_started",
         resource_type="conversation",
         resource_id=conversation.id,
@@ -66,6 +67,7 @@ async def send_message(
     await record_audit_event(
         db,
         user_id=sender.id,
+        institution_id=sender.institution_id,
         action="message_sent",
         resource_type="conversation",
         resource_id=conversation.id,

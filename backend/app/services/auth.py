@@ -43,6 +43,7 @@ async def authenticate(
         await record_audit_event(
             db,
             user_id=user.id,
+            institution_id=user.institution_id,
             action="login",
             resource_type="user",
             resource_id=user.id,
@@ -66,6 +67,10 @@ async def authenticate(
         await record_audit_event(
             db,
             user_id=user.id if user else None,
+            # Sin institución posible cuando el correo no corresponde a
+            # ninguna cuenta de ningún tenant (Fase 25 — ver
+            # `app.services.audit.record_audit_event`).
+            institution_id=user.institution_id if user else None,
             action="login",
             resource_type="user",
             resource_id=user.id if user else None,
@@ -83,6 +88,7 @@ async def authenticate(
     await record_audit_event(
         db,
         user_id=user.id,
+        institution_id=user.institution_id,
         action="login",
         resource_type="user",
         resource_id=user.id,
@@ -96,12 +102,19 @@ async def authenticate(
 
 
 async def logout(
-    redis: Redis, db: AsyncSession, *, session_id: str, user_id: int, ip_address: str | None
+    redis: Redis,
+    db: AsyncSession,
+    *,
+    session_id: str,
+    user_id: int,
+    institution_id: int,
+    ip_address: str | None,
 ) -> None:
     await delete_session(redis, session_id, user_id=user_id)
     await record_audit_event(
         db,
         user_id=user_id,
+        institution_id=institution_id,
         action="logout",
         resource_type="user",
         resource_id=user_id,
@@ -123,6 +136,7 @@ async def change_password(
         await record_audit_event(
             db,
             user_id=user.id,
+            institution_id=user.institution_id,
             action="change_password",
             resource_type="user",
             resource_id=user.id,
@@ -141,6 +155,7 @@ async def change_password(
     await record_audit_event(
         db,
         user_id=user.id,
+        institution_id=user.institution_id,
         action="change_password",
         resource_type="user",
         resource_id=user.id,
@@ -164,6 +179,7 @@ async def request_password_reset(db: AsyncSession, *, email: str, ip_address: st
     await record_audit_event(
         db,
         user_id=user.id,
+        institution_id=user.institution_id,
         action="password_reset_requested",
         resource_type="user",
         resource_id=user.id,
@@ -193,6 +209,7 @@ async def reset_password(
     await record_audit_event(
         db,
         user_id=user.id,
+        institution_id=user.institution_id,
         action="password_reset_completed",
         resource_type="user",
         resource_id=user.id,

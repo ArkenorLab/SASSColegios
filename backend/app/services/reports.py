@@ -45,6 +45,7 @@ async def upload_report(
     await record_audit_event(
         db,
         user_id=actor.id,
+        institution_id=student.institution_id,
         action="report_uploaded",
         resource_type="report",
         resource_id=report.id,
