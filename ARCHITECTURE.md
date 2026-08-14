@@ -184,19 +184,24 @@ FASE 15  Docker de producción                           ✔ completada
 FASE 16  Despliegue en Oracle Cloud                     ✔ documentado (sin ejecutar — ver nota)
 FASE 17  Monitoring + Backups verificados               ✔ documentado (backups probados; monitoreo externo pendiente)
 FASE 18  UI completa: panel Director + portal Acudiente ✔ completada
-FASE 19  Usuarios, roles y auditoría                    ← este commit
+FASE 19  Usuarios, roles y auditoría                    ✔ completada
+FASE 20  Edición de permisos por rol                    ← este commit
 ```
 
-**Fases 18 y 19** no estaban en el roadmap original de FASE 0 — se agregan
-después de cerrar la Fase 17, a solicitud explícita. La Fase 18 resuelve el
-hueco documentado en la sección "Frontend — rutas" (arriba): `/admin` y
-`/portal` eran solo placeholders pese a que toda la funcionalidad de
-negocio ya existía y estaba probada en la API. La Fase 19 resuelve el hueco
-operativo que quedó documentado en API.md tras la Fase 14: no había ninguna
-forma de que un Director gestionara otras cuentas ni consultara la
-auditoría salvo por acceso directo a la base. Detalle completo de ambas
-(qué se construyó, qué se validó de verdad contra el backend real, y qué
-queda fuera todavía) en `progress.md`.
+**Fases 18, 19 y 20** no estaban en el roadmap original de FASE 0 — se
+agregan después de cerrar la Fase 17, a solicitud explícita. La Fase 18
+resuelve el hueco documentado en la sección "Frontend — rutas" (arriba):
+`/admin` y `/portal` eran solo placeholders pese a que toda la
+funcionalidad de negocio ya existía y estaba probada en la API. La Fase 19
+resuelve el hueco operativo que quedó documentado en API.md tras la Fase
+14: no había ninguna forma de que un Director gestionara otras cuentas ni
+consultara la auditoría salvo por acceso directo a la base. La Fase 20
+resuelve el primero de los pendientes documentados al cierre de la Fase
+19: `GET /api/v1/roles` era de solo lectura, así que cambiar qué puede
+hacer un rol requería editar `scripts/seed.py` a mano y correr el seed de
+nuevo. Detalle completo de las tres (qué se construyó, qué se validó de
+verdad contra el backend real, y qué queda fuera todavía) en
+`progress.md`.
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
 (Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,

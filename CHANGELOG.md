@@ -262,6 +262,35 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
     login exitoso redirigido a `/portal` → los eventos
     `staff_account_invited`/`staff_account_activated` visibles en
     `/admin/auditoria` con el email real.
+- Fase 20 — Edición de permisos por rol: resuelve el primero de los
+  pendientes documentados al cierre de la Fase 19 — `GET /api/v1/roles`
+  era de solo lectura, cambiar qué puede hacer un rol requería editar
+  `scripts/seed.py` a mano y correr el seed de nuevo.
+  - Backend: `PUT /api/v1/roles/{id}/permissions` (mismo permiso
+    `users:manage`), reemplaza la lista completa de permisos de un rol.
+    Guardrail nuevo: como el modelo es rol → permisos (no usuario →
+    permisos), el riesgo real no es que un Director se quite permisos a
+    sí mismo, sino que le quite `users:manage` al rol DIRECTOR completo y
+    nadie pueda volver a gestionar usuarios o roles — el endpoint rechaza
+    con `400` cualquier cambio que dejaría el sistema sin ningún rol con
+    ese permiso (verificado contra todos los roles, no solo el que se
+    edita). También rechaza con `400` cualquier código de permiso
+    desconocido. Cada cambio queda en el log de auditoría
+    (`role_permissions_updated`, con los permisos antes/después). 5 tests
+    nuevos (actualizar permisos, rechazar sin el permiso `users:manage`,
+    rechazar código desconocido, bloquear el auto-bloqueo del sistema
+    completo, y que el cambio aparezca en la auditoría). 169/169 tests de
+    backend pasando.
+  - Frontend: `/admin/roles` — una tarjeta por rol con un checkbox por
+    cada permiso del catálogo (24 permisos, sin hardcodear la lista —se
+    arma dinámicamente a partir de lo que devuelve la API) y un botón de
+    guardar por rol.
+  - Validado en un navegador real: cambiar un permiso no crítico en
+    DOCENTE y confirmar que persiste tras recargar la página (con
+    inspección de red, `PUT` con `200` real); intentar quitarle
+    `users:manage` al rol DIRECTOR y confirmar que la API responde `400`,
+    la UI muestra el mensaje de error real (no uno genérico) y el cambio
+    no se guarda.
   - 13 tests nuevos, 164/164 tests de backend pasando (dos corridas
     consecutivas), lint/type-check/build limpios en el frontend.
 

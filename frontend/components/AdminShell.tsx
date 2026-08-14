@@ -19,6 +19,7 @@ const NAV_ITEMS = [
   { href: "/admin/mensajeria", label: "Mensajería" },
   { href: "/admin/galeria", label: "Galería" },
   { href: "/admin/usuarios", label: "Usuarios" },
+  { href: "/admin/roles", label: "Roles" },
   { href: "/admin/auditoria", label: "Auditoría" },
 ];
 

@@ -881,6 +881,13 @@ export function listRoles() {
   return request<RolePublic[]>("/api/v1/roles");
 }
 
+export function updateRolePermissions(id: number, permissionCodes: string[]) {
+  return request<RolePublic>(`/api/v1/roles/${id}/permissions`, {
+    method: "PUT",
+    body: JSON.stringify({ permission_codes: permissionCodes }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Auditoría (Fase 19)
 // ---------------------------------------------------------------------------

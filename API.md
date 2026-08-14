@@ -165,7 +165,8 @@ alcance:
 
 Usuarios, roles y auditoría (`users:manage`/`audit:read` — Fase 19, ambos
 permisos reservados a DIRECTOR desde la Fase 4; resuelve el hueco operativo
-que quedó documentado tras la Fase 14 — ver CHANGELOG.md):
+que quedó documentado tras la Fase 14. La edición de permisos por rol se
+agrega en la Fase 20 — ver CHANGELOG.md):
 
 | Método | Ruta | Descripción |
 |---|---|---|
@@ -173,7 +174,8 @@ que quedó documentado tras la Fase 14 — ver CHANGELOG.md):
 | POST | `/api/v1/auth/activate-staff-account` | Equivalente a `/auth/activate-account` pero para estas cuentas — token firmado con un salt distinto (`staff-account-activation`), un token de acudiente nunca sirve aquí ni viceversa. |
 | GET | `/api/v1/users` | Lista paginada de la institución. |
 | POST | `/api/v1/users/{id}/status` | Activar/desactivar/bloquear. `400` si el Director intenta cambiar el estado de su propia cuenta (evita que se deje sin acceso por accidente). |
-| GET | `/api/v1/roles` | Roles con sus permisos. Solo lectura — cambiar qué permisos tiene un rol sigue siendo editar `scripts/seed.py` y correr el seed de nuevo. |
+| GET | `/api/v1/roles` | Roles con sus permisos. |
+| PUT | `/api/v1/roles/{id}/permissions` | Reemplaza la lista de permisos de un rol (Fase 20). `400` si algún código de permiso no existe, o si el cambio dejaría el sistema sin ningún rol con `users:manage` (nadie podría volver a gestionar usuarios ni deshacer el propio cambio). |
 | GET | `/api/v1/audit-logs` | Lista paginada, filtrable por `action`/`resource_type`. |
 
 ## Grupos de endpoints planeados (se implementan por fase)
