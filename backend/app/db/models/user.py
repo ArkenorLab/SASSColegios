@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.db.enums import UserStatus
 from app.db.mixins import TimestampMixin
+from app.db.models.institution import Institution
 from app.db.models.rbac import Role
 
 
@@ -27,3 +28,4 @@ class User(Base, TimestampMixin):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     role: Mapped[Role] = relationship()
+    institution: Mapped[Institution] = relationship()

@@ -56,6 +56,8 @@ Ver `SECURITY.md` para el detalle de anti-IDOR/BOLA.
 /                      Landing pública (marketing, sin autenticación)
 /privacidad            Política de tratamiento de datos personales (Ley 1581/2012)
 /login                 Formulario real contra POST /api/v1/auth/login
+/registro              Alta de una institución nueva (SaaS, Fase 24) + su primer Director
+/g/[slug]/login        Login con la marca de esa institución (logo/nombre/color) antes de autenticar
 /activar-cuenta        Activación de cuenta (acudiente O personal — intenta ambos endpoints)
 /recuperar-contrasena  Solicita el enlace de recuperación (mensaje genérico, anti-enumeración)
 /restablecer-contrasena Define una contraseña nueva con el token del enlace de recuperación
@@ -132,36 +134,44 @@ define su propia contraseña), no contraseña temporal generada por el sistema
 **Confirmado con el cliente: el producto es un SaaS multi-tenant** — la
 visión de negocio no es una sola instalación para Happy Face, sino una
 plataforma que distintas guarderías/colegios puedan usar, cada una con
-sus propios datos aislados. Hoy, en la práctica, la implementación sigue
-siendo single-tenant: solo existe la institución Happy Face (sembrada por
-`scripts/seed.py`), y varias piezas construidas hasta la Fase 23 asumen
-implícitamente una sola institución:
+sus propios datos aislados. La Fase 24 resuelve los dos gaps más directos:
 
-- **Branding hardcodeado**: `frontend/components/Logo.tsx` y el texto
-  "Happy Face" están fijos en el código (landing, login, shells, el PDF
-  de certificados en `backend/app/services/certificates.py`) — no salen
-  de un campo de `Institution`. Una segunda institución vería el nombre
-  y el logo de Happy Face.
-- **Sin onboarding**: no existe ningún flujo para que una institución
-  nueva se registre (crear su `Institution` + su primer usuario
-  DIRECTOR) — hoy esa fila solo se crea a mano vía `scripts/seed.py`.
-- **Sin selector de institución**: el login no distingue institución
-  (ni por subdominio, ni por selector, ni de ninguna otra forma) — cada
-  usuario resuelve su institución a través de `User.institution_id`, sin
-  ningún punto de entrada explícito por tenant.
-- **Aislamiento no auditado con datos reales de más de un tenant**: el
-  esquema de datos sí incluye `institution_id` en todas las tablas de
-  negocio desde la Fase 3 (bajo costo, evita una migración destructiva
-  más adelante) y los repositorios ya filtran por `institution_id` en
-  las consultas existentes, pero nunca se probó end-to-end con dos
-  instituciones reales conviviendo — no hay auditoría que confirme que
-  ningún endpoint deja escapar datos entre tenants.
+- ~~Branding hardcodeado~~ — **resuelto**. `Institution` tiene `slug`
+  (único, usado en la URL), `logo_url` (URL externa pegada, no un
+  upload — no existe mecanismo de archivo público sin firma en este
+  proyecto, ver `FileStorage`/`SECURITY.md`) y `primary_color` (un hex).
+  `UserPublic`/`GET /auth/me` incluyen la marca de la institución del
+  usuario, así que `AdminShell`/`PortalShell`/`Logo` se "tematizan"
+  solos apenas resuelven la sesión — sin llamada nueva. Personalización
+  deliberadamente acotada a un solo color (no la paleta turquí/amarillo/
+  rojo completa) y solo `/login` tiene variante con marca antes de
+  autenticar (`/g/{slug}/login`) — `activar-cuenta`/`recuperar-
+  contrasena`/etc. siguen genéricas (sus tokens ya cargan
+  `institution_id`, funcionan igual, solo no se ven personalizadas
+  todavía).
+- ~~Sin onboarding~~ — **resuelto**. `POST /api/v1/institutions/signup`
+  (público) crea la `Institution` + reusa el rol global `DIRECTOR`
+  (`Role` no es por institución) y el flujo de activación por token ya
+  existente (`app.services.users.activate_staff_account`, sin tocarlo)
+  para que el primer Director defina su propia contraseña — mismo
+  principio de siempre, nunca una temporal generada por el sistema.
+  Pantalla `/registro`.
+- **Sin selector de institución vía subdominio** — resuelto por path,
+  no por subdominio (decisión explícita del cliente: evita depender de
+  DNS/SSL wildcard, que no existe hoy). Solo `/login` tiene esa variante
+  con slug; el resto del panel no necesita el slug en la URL porque la
+  sesión ya resuelve `User.institution_id` server-side.
+- **Aislamiento no auditado con datos reales de más de un tenant** —
+  sigue sin resolver, es el único de los tres gaps originales que queda
+  abierto. El esquema de datos incluye `institution_id` en todas las
+  tablas de negocio desde la Fase 3 y los repositorios ya filtran por
+  él, y la Fase 24 sí probó dos instituciones conviviendo de punta a
+  punta (signup → activar → login → cada una ve su propia marca, nunca
+  la de la otra) — pero eso no reemplaza una auditoría sistemática de
+  que ningún endpoint deja escapar datos entre tenants.
 
-Ninguno de estos puntos está resuelto todavía — quedan documentados aquí
-como el trabajo real pendiente para operar como SaaS, a abordar en una
-fase futura cuando el negocio decida priorizarlo (branding por tenant,
-onboarding de instituciones, y auditoría de aislamiento son los tres
-candidatos más directos, en ese o en otro orden según necesidad).
+Detalle completo de la Fase 24 (qué se construyó, qué se validó, y qué
+queda fuera) en `progress.md`.
 
 ## Base de datos compartida en el VPS
 
@@ -223,10 +233,11 @@ FASE 19  Usuarios, roles y auditoría                    ✔ completada
 FASE 20  Edición de permisos por rol                    ✔ completada
 FASE 21  Recuperación/cambio de contraseña (UI)         ✔ completada
 FASE 22  Pulido de marca + logo + certificados por año  ✔ completada
-FASE 23  Paginación real en listados grandes            ← este commit
+FASE 23  Paginación real en listados grandes            ✔ completada
+FASE 24  SaaS: alta de instituciones + branding por tenant ← este commit
 ```
 
-**Fases 18 a 23** no estaban en el roadmap original de FASE 0 — se
+**Fases 18 a 24** no estaban en el roadmap original de FASE 0 — se
 agregan después de cerrar la Fase 17, a solicitud explícita. La Fase 18
 resuelve el hueco documentado en la sección "Frontend — rutas" (arriba):
 `/admin` y `/portal` eran solo placeholders pese a que toda la
@@ -252,9 +263,13 @@ listados grandes" que venía repitiéndose desde la Fase 18 — el backend ya
 paginaba de verdad en 6 de 9 dominios, pero el frontend descartaba el
 `meta` y pedía todo de una vez; se volvió un bug real en la Fase 22
 cuando la base de dev acumuló 500+ estudiantes y el buscador de
-boletines/certificados/cartera dejó de encontrar a la mayoría. Detalle
-completo (qué se construyó, qué se validó de verdad contra el backend
-real, y qué queda fuera todavía) en `progress.md`.
+boletines/certificados/cartera dejó de encontrar a la mayoría. La Fase 24
+resuelve, a pedido explícito del cliente, dos de los tres gaps documentados
+en la sección "Multi-institución (SaaS)" de arriba: alta de instituciones
+sin tocar la base a mano, y que cada una vea su propio nombre/logo/color
+desde el primer login — ver esa sección para el detalle técnico completo.
+Detalle de qué se construyó y qué se validó de verdad contra el backend
+real (para todas las fases de esta lista) en `progress.md`.
 
 Decisiones aprobadas hasta ahora: accesos de infraestructura ya existen
 (Oracle Cloud, GitHub, dominio), recorte de Mensajería/Eventos fuera del MVP,

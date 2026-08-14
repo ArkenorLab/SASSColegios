@@ -17,6 +17,7 @@ from app.schemas.auth import (
     UserPublic,
 )
 from app.schemas.guardian import ActivateAccountRequest
+from app.schemas.institution import InstitutionBrandingPublic
 from app.schemas.user import StaffActivateAccountRequest
 from app.schemas.user import UserPublic as StaffAccountPublic
 from app.services import auth as auth_service
@@ -52,6 +53,7 @@ def _to_user_public(user: User) -> UserPublic:
         email=user.email,
         role=user.role.name,
         must_change_password=user.must_change_password,
+        institution=InstitutionBrandingPublic.from_model(user.institution),
     )
 
 

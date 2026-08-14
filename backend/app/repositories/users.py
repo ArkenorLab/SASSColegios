@@ -32,7 +32,11 @@ async def list_ids_by_role_name(db: AsyncSession, institution_id: int, role_name
 
 
 async def get_by_id_with_role(db: AsyncSession, user_id: int) -> User | None:
-    stmt = select(User).options(selectinload(User.role)).where(User.id == user_id)
+    stmt = (
+        select(User)
+        .options(selectinload(User.role), selectinload(User.institution))
+        .where(User.id == user_id)
+    )
     return (await db.execute(stmt)).scalar_one_or_none()
 
 

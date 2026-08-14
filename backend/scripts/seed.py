@@ -103,10 +103,15 @@ MORA_POLICY = {"grace_days": 10, "auto_block": False, "blocked_actions": []}
 
 async def seed() -> None:
     async with AsyncSessionLocal() as session:
-        institution = (await session.execute(select(Institution))).scalars().first()
+        institution = (
+            await session.execute(select(Institution).where(Institution.slug == "happy-face"))
+        ).scalar_one_or_none()
         if institution is None:
             institution = Institution(
-                name="Happy Face", type=InstitutionType.GUARDERIA, billing_mode=BillingMode.PRIVADA
+                name="Happy Face",
+                slug="happy-face",
+                type=InstitutionType.GUARDERIA,
+                billing_mode=BillingMode.PRIVADA,
             )
             session.add(institution)
             await session.flush()

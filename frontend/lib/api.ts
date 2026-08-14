@@ -1,8 +1,16 @@
+export type InstitutionBranding = {
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  primary_color: string | null;
+};
+
 export type CurrentUser = {
   id: number;
   email: string;
   role: string;
   must_change_password: boolean;
+  institution: InstitutionBranding;
 };
 
 export class ApiError extends Error {
@@ -113,6 +121,22 @@ export async function activateAccount(token: string, password: string): Promise<
     method: "POST",
     body: JSON.stringify({ token, password }),
   });
+}
+
+export function signupInstitution(payload: {
+  institution_name: string;
+  slug: string;
+  institution_type: "GUARDERIA" | "COLEGIO";
+  director_email: string;
+}) {
+  return request<{ message: string }>("/api/v1/institutions/signup", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getInstitutionBranding(slug: string) {
+  return request<InstitutionBranding>(`/api/v1/institutions/by-slug/${slug}`);
 }
 
 export function forgotPassword(email: string) {

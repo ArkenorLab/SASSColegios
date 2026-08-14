@@ -1,5 +1,7 @@
 from pydantic import BaseModel, EmailStr, Field
 
+from app.schemas.institution import InstitutionBrandingPublic
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -12,6 +14,7 @@ class UserPublic(BaseModel):
     email: EmailStr
     role: str
     must_change_password: bool
+    institution: InstitutionBrandingPublic
 
 
 class ChangePasswordRequest(BaseModel):

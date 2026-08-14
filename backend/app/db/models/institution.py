@@ -13,12 +13,19 @@ class Institution(Base, TimestampMixin):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
+    slug: Mapped[str] = mapped_column(String(50), unique=True)
     type: Mapped[InstitutionType] = mapped_column(
         Enum(InstitutionType, native_enum=False, length=32, create_constraint=True)
     )
     billing_mode: Mapped[BillingMode] = mapped_column(
         Enum(BillingMode, native_enum=False, length=32, create_constraint=True)
     )
+    # Marca por tenant (Fase 24 — SaaS). `logo_url` es una URL externa
+    # pegada a mano, no un upload propio: no existe mecanismo de archivo
+    # público sin firma en este proyecto (ver FileStorage, siempre firma
+    # con expiración corta a propósito), construir uno es alcance futuro.
+    logo_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    primary_color: Mapped[str | None] = mapped_column(String(7), default=None)
 
     academic_years: Mapped[list["AcademicYear"]] = relationship(back_populates="institution")
     grades: Mapped[list["Grade"]] = relationship(back_populates="institution")
