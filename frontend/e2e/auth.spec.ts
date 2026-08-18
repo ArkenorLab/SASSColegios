@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { fillReliably } from "./helpers";
 
 /**
  * Flujo de autenticación real de extremo a extremo — contra el backend
@@ -9,26 +10,6 @@ import { test, expect, type Page } from "@playwright/test";
  */
 const DIRECTOR_EMAIL = process.env.E2E_DIRECTOR_EMAIL ?? "director@happyface.internal";
 const DIRECTOR_PASSWORD = process.env.E2E_DIRECTOR_PASSWORD ?? "CambiarAhora123!";
-
-/**
- * `React` hidrata el formulario después del primer render de `next dev`;
- * si se llena el campo antes de que React conecte el `onChange`, el DOM
- * queda con el valor nativo pero el estado de React sigue vacío — y en
- * cuanto la hidratación reconcilia el input controlado, lo pisa de vuelta
- * a "" (encontrado en la Fase 11 con el mismo síntoma: el submit mandaba
- * campos vacíos). Una sola verificación inmediata después de `fill()` no
- * lo detecta porque el pisado ocurre un instante después, no antes — hay
- * que rellenar, esperar a que la hidratación ya haya pasado, y confirmar
- * que el valor sigue ahí; si no, reintentar.
- */
-async function fillReliably(locator: ReturnType<Page["getByLabel"]>, value: string): Promise<void> {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    await locator.fill(value);
-    await locator.page().waitForTimeout(250);
-    if ((await locator.inputValue()) === value) return;
-  }
-  throw new Error(`No se pudo escribir "${value}" de forma confiable (¿hidratación lenta?).`);
-}
 
 async function loginAs(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login", { waitUntil: "networkidle" });
@@ -82,13 +63,14 @@ test("login correcto redirige a /admin, persiste al recargar y el logout lo revi
   await loginAs(page, DIRECTOR_EMAIL, DIRECTOR_PASSWORD);
 
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(DIRECTOR_EMAIL);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Dashboard");
+  await expect(page.getByText(DIRECTOR_EMAIL)).toBeVisible();
 
   // La sesión vive en una cookie httpOnly del backend, no en localStorage —
   // recargar la página debe seguir autenticado sin volver a loguearse.
   await page.reload();
   await expect(page).toHaveURL(/\/admin$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(DIRECTOR_EMAIL);
+  await expect(page.getByText(DIRECTOR_EMAIL)).toBeVisible();
 
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await expect(page).toHaveURL(/\/login$/);
