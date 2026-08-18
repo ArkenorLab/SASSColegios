@@ -26,6 +26,10 @@ class Institution(Base, TimestampMixin):
     # con expiración corta a propósito), construir uno es alcance futuro.
     logo_url: Mapped[str | None] = mapped_column(String(500), default=None)
     primary_color: Mapped[str | None] = mapped_column(String(7), default=None)
+    # Acento decorativo independiente de `primary_color` (Fase 26) — usado
+    # donde el color primario ya ocupa el fondo y un segundo tono hace
+    # falta para que algo siga contrastando (ver AdminShell).
+    accent_color: Mapped[str | None] = mapped_column(String(7), default=None)
 
     academic_years: Mapped[list["AcademicYear"]] = relationship(back_populates="institution")
     grades: Mapped[list["Grade"]] = relationship(back_populates="institution")

@@ -1,9 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.deps import require_permission
+from app.db.models import User
 from app.db.session import get_db
 from app.schemas.auth import MessageResponse
-from app.schemas.institution import InstitutionBrandingPublic, InstitutionSignupRequest
+from app.schemas.institution import (
+    InstitutionBrandingPublic,
+    InstitutionBrandingUpdate,
+    InstitutionSignupRequest,
+)
 from app.services import institutions as institutions_service
 
 router = APIRouter(prefix="/institutions", tags=["institutions"])
@@ -49,3 +55,25 @@ async def get_institution_branding(
     if branding is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Institución no encontrada.")
     return branding
+
+
+@router.patch("/me", response_model=InstitutionBrandingPublic)
+async def update_own_institution_branding(
+    payload: InstitutionBrandingUpdate,
+    request: Request,
+    user: User = Depends(require_permission("settings:manage")),
+    db: AsyncSession = Depends(get_db),
+) -> InstitutionBrandingPublic:
+    """Usa siempre `user.institution_id` del actor autenticado, nunca un ID
+
+    de la URL — así ninguna institución puede editar la de otra por
+    construcción (ver Fase 25, auditoría de aislamiento multi-tenant).
+    """
+    institution = await institutions_service.update_branding(
+        db,
+        institution_id=user.institution_id,
+        fields=payload,
+        actor=user,
+        ip_address=_client_ip(request),
+    )
+    return InstitutionBrandingPublic.from_model(institution)
