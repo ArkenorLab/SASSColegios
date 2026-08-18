@@ -3,6 +3,13 @@ export type InstitutionBranding = {
   slug: string;
   logo_url: string | null;
   primary_color: string | null;
+  accent_color: string | null;
+};
+
+export type InstitutionBrandingUpdate = {
+  logo_url?: string | null;
+  primary_color?: string | null;
+  accent_color?: string | null;
 };
 
 export type CurrentUser = {
@@ -137,6 +144,13 @@ export function signupInstitution(payload: {
 
 export function getInstitutionBranding(slug: string) {
   return request<InstitutionBranding>(`/api/v1/institutions/by-slug/${slug}`);
+}
+
+export function updateInstitutionBranding(payload: InstitutionBrandingUpdate) {
+  return request<InstitutionBranding>("/api/v1/institutions/me", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function forgotPassword(email: string) {

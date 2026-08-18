@@ -23,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/admin/usuarios", label: "Usuarios" },
   { href: "/admin/roles", label: "Roles" },
   { href: "/admin/auditoria", label: "Auditoría" },
+  { href: "/admin/marca", label: "Marca" },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -68,8 +69,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={`block rounded-md px-3 py-2 text-sm font-medium transition ${
-                  active ? "bg-brand-yellow-500 text-brand-turquoise-900" : "text-white/90 hover:bg-brand-turquoise-600"
+                  active
+                    ? institution.accent_color
+                      ? "text-white"
+                      : "bg-brand-yellow-500 text-brand-turquoise-900"
+                    : "text-white/90 hover:bg-brand-turquoise-600"
                 }`}
+                style={active && institution.accent_color ? { backgroundColor: institution.accent_color } : undefined}
               >
                 {item.label}
               </Link>
