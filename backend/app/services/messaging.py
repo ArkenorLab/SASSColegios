@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enums import AuditResult
@@ -36,7 +37,21 @@ async def get_or_create_conversation_for_padre(
     if existing is not None:
         return existing
 
-    conversation = await messaging_repo.create_conversation(db, padre.institution_id, padre.id)
+    try:
+        conversation = await messaging_repo.create_conversation(db, padre.institution_id, padre.id)
+    except IntegrityError:
+        # Carrera real entre el SELECT de arriba y este INSERT (Fase 27):
+        # otra request concurrente para el mismo padre ganó y ya confirmó
+        # su propia conversación — `conversation_participants.user_id` es
+        # UNIQUE justamente para que la base de datos, nunca la app, tenga
+        # la última palabra. Se descarta este intento (nunca se confirmó,
+        # el rollback no pierde nada de este request) y se reutiliza la que
+        # ganó la carrera.
+        await db.rollback()
+        winner = await messaging_repo.get_conversation_for_padre(db, padre.institution_id, padre.id)
+        assert winner is not None, "El IntegrityError solo ocurre si ya hay una fila ganadora."
+        return winner
+
     await record_audit_event(
         db,
         user_id=padre.id,
