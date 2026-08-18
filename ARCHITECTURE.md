@@ -139,14 +139,19 @@ sus propios datos aislados. La Fase 24 resuelve los dos gaps más directos:
 - ~~Branding hardcodeado~~ — **resuelto**. `Institution` tiene `slug`
   (único, usado en la URL), `logo_url` (URL externa pegada, no un
   upload — no existe mecanismo de archivo público sin firma en este
-  proyecto, ver `FileStorage`/`SECURITY.md`) y `primary_color` (un hex).
-  `UserPublic`/`GET /auth/me` incluyen la marca de la institución del
-  usuario, así que `AdminShell`/`PortalShell`/`Logo` se "tematizan"
-  solos apenas resuelven la sesión — sin llamada nueva. Personalización
-  deliberadamente acotada a un solo color (no la paleta turquí/amarillo/
-  rojo completa) y solo `/login` tiene variante con marca antes de
-  autenticar (`/g/{slug}/login`) — `activar-cuenta`/`recuperar-
-  contrasena`/etc. siguen genéricas (sus tokens ya cargan
+  proyecto, ver `FileStorage`/`SECURITY.md`), `primary_color` y
+  `accent_color` (Fase 26 — un segundo hex para que el ítem activo del
+  menú de `AdminShell` siga contrastando cuando `primary_color` ya pinta
+  el fondo del sidebar completo). `UserPublic`/`GET /auth/me` incluyen
+  la marca de la institución del usuario, así que `AdminShell`/
+  `PortalShell`/`Logo` se "tematizan" solos apenas resuelven la sesión —
+  sin llamada nueva. Desde la Fase 26, el propio Director edita esos
+  tres campos cuando quiera vía `PATCH /api/v1/institutions/me`
+  (`/admin/marca`) — antes solo se podían cargar una vez, en el momento
+  del alta. Personalización deliberadamente acotada a dos colores (no la
+  paleta turquí/amarillo/rojo completa) y solo `/login` tiene variante
+  con marca antes de autenticar (`/g/{slug}/login`) — `activar-cuenta`/
+  `recuperar-contrasena`/etc. siguen genéricas (sus tokens ya cargan
   `institution_id`, funcionan igual, solo no se ven personalizadas
   todavía).
 - ~~Sin onboarding~~ — **resuelto**. `POST /api/v1/institutions/signup`

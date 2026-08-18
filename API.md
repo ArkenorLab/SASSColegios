@@ -21,7 +21,8 @@ endpoints de auth y de descarga de archivos.
 | POST | `/api/v1/auth/activate-account` | El acudiente define su propia contraseña con el enlace de activación (nunca una contraseña temporal). | — |
 | POST | `/api/v1/auth/activate-staff-account` | Equivalente a `/activate-account` para cuentas de personal (Director/Docente) invitadas o creadas por `/institutions/signup` — mismo principio, token con salt distinto. | — |
 | POST | `/api/v1/institutions/signup` | Alta de una institución nueva (SaaS, Fase 24): crea la `Institution` y activa por el mismo flujo de arriba al primer Director. `400` si el identificador (slug) tiene formato inválido, `409` si el slug o el correo del Director ya existen. | — |
-| GET | `/api/v1/institutions/by-slug/{slug}` | Marca pública de una institución (nombre/logo/color) para mostrarla antes de autenticar en `/g/{slug}/login`. `404` si no existe. | — |
+| GET | `/api/v1/institutions/by-slug/{slug}` | Marca pública de una institución (nombre/logo/color/acento) para mostrarla antes de autenticar en `/g/{slug}/login`. `404` si no existe. | — |
+| PATCH | `/api/v1/institutions/me` | Actualiza (parcialmente) la marca de la propia institución del actor — `logo_url`/`primary_color`/`accent_color` (Fase 26). Siempre usa `institution_id` de la sesión, nunca un ID de la URL. `422` si un color no es hex de 6 dígitos o el logo no es http(s). | `settings:manage` |
 
 Autenticación: cookie `session_id` (httpOnly, `Secure` fuera de desarrollo,
 `SameSite=Lax`) respaldada por una sesión opaca en Redis — nunca JWT en el
