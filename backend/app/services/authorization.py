@@ -47,7 +47,16 @@ async def user_can_view_student(db: AsyncSession, user: User, student: Student) 
     `students:read` y pueden ver cualquier estudiante de su institución. Un
     acudiente (PADRE) solo puede ver a sus hijos, verificado contra
     `student_guardians` — nunca confiando en el `id` de la URL.
+
+    Verifica `institution_id` por sí misma (Fase 26, hardening pendiente
+    desde la auditoría de la Fase 25) en vez de asumir que el caller ya
+    resolvió el `student` filtrado por institución — hoy todos los
+    call-sites lo hacen bien, pero esta función ya no depende de que sigan
+    haciéndolo.
     """
+    if student.institution_id != user.institution_id:
+        return False
+
     if user.role.name != "PADRE":
         return True
 
@@ -64,7 +73,9 @@ async def user_can_view_student(db: AsyncSession, user: User, student: Student) 
 async def user_can_view_enrollment(db: AsyncSession, user: User, enrollment: Enrollment) -> bool:
     """Misma primitiva anti-IDOR aplicada a una matrícula: se resuelve
 
-    siempre a través del estudiante dueño de la matrícula.
+    siempre a través del estudiante dueño de la matrícula — delegar en
+    `user_can_view_student` es lo que le da gratis el hardening de
+    `institution_id` de la Fase 26.
     """
     student = await db.get(Student, enrollment.student_id)
     if student is None:
@@ -75,7 +86,8 @@ async def user_can_view_enrollment(db: AsyncSession, user: User, enrollment: Enr
 async def user_can_view_charge(db: AsyncSession, user: User, charge: TuitionCharge) -> bool:
     """Misma primitiva anti-IDOR aplicada a una mensualidad: se resuelve
 
-    siempre a través del estudiante dueño de la mensualidad.
+    siempre a través del estudiante dueño de la mensualidad — mismo
+    hardening de `institution_id` heredado de `user_can_view_student`.
     """
     student = await db.get(Student, charge.student_id)
     if student is None:
@@ -86,7 +98,8 @@ async def user_can_view_charge(db: AsyncSession, user: User, charge: TuitionChar
 async def user_can_view_report(db: AsyncSession, user: User, report: Report) -> bool:
     """Misma primitiva anti-IDOR aplicada a un boletín: se resuelve siempre
 
-    a través del estudiante dueño del boletín.
+    a través del estudiante dueño del boletín — mismo hardening de
+    `institution_id` heredado de `user_can_view_student`.
     """
     student = await db.get(Student, report.student_id)
     if student is None:
@@ -129,7 +142,14 @@ async def user_can_view_event(db: AsyncSession, user: User, event: Event) -> boo
     `user_can_view_student`, ver el incidente de la Fase 5 en SECURITY.md).
     `CURSOS_ESPECIFICOS` exige además un hijo matriculado en alguno de los
     cursos listados.
+
+    Verifica `institution_id` por sí misma (mismo hardening que
+    `user_can_view_student`) — ni siquiera un evento `PUBLICO` cruza el
+    límite de institución.
     """
+    if event.institution_id != user.institution_id:
+        return False
+
     if user.role.name != "PADRE":
         return True
 
@@ -153,7 +173,14 @@ async def user_can_view_album(db: AsyncSession, user: User, album: Album) -> boo
     álbumes de la galería — nunca fotos/videos de menores públicos por
     defecto salvo que el álbum se marque `PUBLICO` explícitamente (decisión
     aprobada en FASE 0 / sección 15 del requerimiento).
+
+    Verifica `institution_id` por sí misma (mismo hardening que
+    `user_can_view_student`) — ni siquiera un álbum `PUBLICO` cruza el
+    límite de institución.
     """
+    if album.institution_id != user.institution_id:
+        return False
+
     if user.role.name != "PADRE":
         return True
 
