@@ -665,8 +665,80 @@ para el próximo endpoint que no repita el patrón.
 
 ### Sigue pendiente después de la Fase 25
 
-- Hardening de `app/services/authorization.py`: las primitivas
-  anti-IDOR no verifican `institution_id` por sí mismas todavía — cambio
-  de firma de 6 funciones y todos sus call-sites, fase aparte.
+- ~~Hardening de `app/services/authorization.py`~~ — **construido** en
+  la Fase 27 (ver abajo).
 - Upload real de logo, más de un color personalizable, E2E de
   Playwright committeado — heredados de fases anteriores, sin cambios.
+
+## Fase 27 — Hardening de autorización anti-IDOR
+
+Cierra el único de los tres gaps de aislamiento multi-tenant que quedó
+sin resolver al final de la Fase 25: las primitivas anti-IDOR de
+`app/services/authorization.py` (`user_can_view_student`/`_enrollment`/
+`_charge`/`_report`/`_event`/`_album`) reciben un objeto ORM ya cargado y
+deciden si el `user` actual puede verlo, pero **nunca comparaban
+`institution_id`** — confiaban por completo en que quien las llama ya
+haya resuelto el recurso filtrado por institución antes.
+
+**No era un bug explotable hoy**: una auditoría call-site por call-site
+(los 7 puntos en `app/api/`, todos vía repositorios que sí filtran por
+`institution_id` en la query — `students_repo.get_by_id`,
+`events_repo.get_by_id`, etc.) confirmó que ningún endpoint actual pasa
+un recurso de otra institución a estas funciones. Es exactamente el
+"riesgo latente" que quedó documentado en la Fase 25: el día que un
+endpoint nuevo cargue un recurso por ID sin filtrar antes por
+institución (por ejemplo con `db.get(Model, id)` directo) y confíe en
+que la función anti-IDOR lo iba a bloquear, antes de esta fase **no lo
+bloqueaba**.
+
+### Qué se construyó
+
+- Las 3 funciones con `institution_id` como columna directa
+  (`user_can_view_student`, `user_can_view_event`,
+  `user_can_view_album`) ganan una comparación `entidad.institution_id
+  != user.institution_id → False` como primer chequeo, antes de
+  cualquier lógica de rol/visibilidad — ni siquiera un evento o álbum
+  `PUBLICO` cruza el límite de institución.
+- Las otras 3 (`user_can_view_enrollment`/`_charge`/`_report`) no
+  necesitaron cambio de código: ya delegaban en `user_can_view_student`
+  resolviendo primero el `Student` dueño del recurso, así que heredan el
+  guardrail nuevo gratis.
+- **Sin cambio de firma**: la sospecha inicial (documentada en la Fase
+  25) era que hacía falta cambiar la firma de las 6 funciones y tocar
+  todos sus call-sites. No hizo falta — `user.institution_id` y
+  `entidad.institution_id` (directo o vía el `Student` que la propia
+  función ya carga) alcanzan para el chequeo sin pedir un parámetro
+  nuevo. Cero call-sites tocados fuera de `authorization.py`.
+- 3 tests nuevos en `test_authorization.py`, cada uno llamando a la
+  función directamente (no vía un endpoint, que ya filtraba bien antes
+  de esta fase) con un actor DIRECTOR de una institución real contra un
+  estudiante/evento/álbum **público** de otra institución real —
+  confirmando que antes de esta fase esas tres llamadas devolvían
+  `True` (el bug latente) y ahora devuelven `False`. **188/188 tests de
+  backend pasando** (dos corridas consecutivas), `ruff`/`black`/`mypy
+  app` limpios.
+
+### Validado
+
+Sin navegador (cambio de backend puro, sin superficie de UI): suite
+completa de tests corrida dos veces seguidas contra Postgres real, sin
+cambios en el resto de los 185 tests preexistentes — confirma que el
+guardrail nuevo no afecta ningún flujo legítimo dentro de la misma
+institución.
+
+### Nota de rama
+
+Este hardening se construyó en `feature/fase-27-hardening-autorizacion`,
+ramificada directamente de `develop` (no de `feature/fase-26-ajustes-
+institucion`, que en paralelo agrega autogestión de marca) — son cambios
+en archivos completamente distintos, sin relación entre sí. Al mergear
+ambas a `develop`, este archivo (`progress.md`) va a tener un conflicto
+de merge trivial (las dos ramas le agregaron una sección "Fase" nueva al
+final): se resuelve manteniendo ambas secciones, en el orden en que se
+mergeen.
+
+### Sigue pendiente después de la Fase 27
+
+- Upload real de logo, más de un color personalizable (heredado de la
+  Fase 24/26), E2E de Playwright committeado, paginación de
+  eventos/mensajería/galería — sin cambios.

@@ -174,15 +174,19 @@ sus propios datos aislados. La Fase 24 resuelve los dos gaps más directos:
   (ahora tiene una columna `institution_id` real, nullable solo para el
   caso legítimo sin tenant — un login fallido con un correo que no
   existe). Detalle completo en `progress.md`, sección Fase 25.
-  **Pendiente explícito, de hardening, no un bug conocido**: las
-  primitivas anti-IDOR (`app/services/authorization.py`) no verifican
-  `institution_id` por sí mismas, dependen de que el caller ya haya
-  resuelto el recurso filtrado por institución — hoy todos los
-  call-sites lo hacen bien, pero es un riesgo latente para el próximo
-  endpoint que no repita el patrón.
+- ~~Hardening pendiente de las primitivas anti-IDOR~~ — **resuelto en
+  la Fase 27**. `app/services/authorization.py` no verificaba
+  `institution_id` por sí mismo, dependía de que el caller ya hubiera
+  resuelto el recurso filtrado por institución — no era un bug
+  explotable hoy (todos los call-sites ya filtraban bien), pero sí un
+  riesgo latente para el próximo endpoint que no repitiera el patrón.
+  Ahora `user_can_view_student`/`_event`/`_album` comparan
+  `institution_id` ellas mismas como primer chequeo (ni un recurso
+  `PUBLICO` cruza el límite de institución); `_enrollment`/`_charge`/
+  `_report` lo heredan gratis por delegar en `user_can_view_student`.
 
-Detalle completo de las Fases 24 y 25 (qué se construyó, qué se validó,
-y qué queda fuera) en `progress.md`.
+Detalle completo de las Fases 24-27 (qué se construyó, qué se validó, y
+qué queda fuera) en `progress.md`.
 
 ## Base de datos compartida en el VPS
 
