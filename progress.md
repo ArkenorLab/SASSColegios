@@ -925,3 +925,113 @@ generó un head adicional que reconciliar.
 - E2E de Playwright committeado (Fase 28, ver abajo), más de un color
   personalizable (heredado de la Fase 24/26), paginación de
   eventos/mensajería/galería — sin cambios.
+
+## Fase 28 — E2E de Playwright para los flujos de negocio
+
+Desde la Fase 18, cada fase validó sus pantallas nuevas "a mano" contra
+un navegador real (Playwright dirigido ad-hoc, nunca committeado) y dejó
+la misma nota pendiente: solo `frontend/e2e/auth.spec.ts` (login/logout/
+landing, de la Fase 13) estaba committeado. Esta fase cierra la parte
+más valiosa de ese hueco: el golden path de Director (crear estudiante,
+crear acudiente, vincularlos, evento y álbum públicos) y el flujo
+completo de Acudiente (activar cuenta con el token real, ver a su hijo
+vinculado, enviar un mensaje real) — exactamente los dos flujos que la
+bitácora de la Fase 18 describe como validados a mano en cada fase.
+**No** es cobertura completa de todas las pantallas (roles, usuarios,
+auditoría, certificados, marca, paginación siguen sin un spec E2E
+committeado) — alcance explícitamente acotado a los dos flujos más
+repetidos y de mayor riesgo si se rompen.
+
+### Qué se construyó
+
+- `frontend/e2e/helpers.ts` (nuevo) — `fillReliably` (movido acá desde
+  `auth.spec.ts`, ahora compartido) y `extractTokenFromDevEmail`: el
+  backend en dev nunca envía correos reales, los deja en sus logs
+  (`ConsoleEmailSender`) — mismo mecanismo que ya usan los tests de
+  backend vía `caplog`, adaptado a un proceso externo con `docker logs`
+  del contenedor del backend.
+- `frontend/e2e/admin-core-flows.spec.ts` (nuevo) — golden path de
+  Director de punta a punta.
+- `frontend/e2e/portal-guardian-flow.spec.ts` (nuevo) — flujo completo
+  de Acudiente: Director crea+vincula+invita → token real de los logs →
+  activar cuenta en `/activar-cuenta` → login → ver hijo vinculado →
+  entrar a su detalle → enviar un mensaje real en `/portal/mensajes` y
+  confirmar que persiste tras un reload completo de página.
+- `frontend/e2e/auth.spec.ts` — se encontró y corrigió una aserción
+  **ya rota** desde la Fase 18: esperaba que el `<h1>` de `/admin`
+  mostrara el correo del Director, herencia de cuando `/admin` todavía
+  era la pantalla de bienvenida placeholder (antes de la Fase 18). Nadie
+  lo notó porque este archivo nunca se corrió de nuevo desde entonces —
+  exactamente el riesgo que motiva esta fase. Corregido para verificar
+  el `<h1>` real ("Dashboard") y el correo en otro lugar de la pantalla.
+
+### Hallazgo durante la validación — bug real, no solo del test
+
+El primer intento de `portal-guardian-flow.spec.ts` (con el fix de abajo
+todavía sin escribir) hizo que el backend reventara con
+`sqlalchemy.exc.MultipleResultsFound` al recargar `/portal/mensajes`
+después de enviar el mensaje. Causa raíz, ajena por completo al test:
+`app.services.messaging.get_or_create_conversation_for_padre` hacía
+"leer si existe, si no existe crear" sin ninguna protección a nivel de
+base de datos — dos requests casi simultáneos al montar `/portal/mensajes`
+(el propio React StrictMode de Next.js en dev monta cada componente dos
+veces a propósito para encontrar exactamente este tipo de bug, pero lo
+mismo puede pasar en producción con dos pestañas o una recarga rápida)
+podían ver ambos "todavía no existe" antes de que ninguno confirmara su
+`INSERT`, creando dos `Conversation` para el mismo acudiente. Cualquier
+lectura posterior de esa conversación rompía con `MultipleResultsFound`
+— mensajería de ese acudiente rota permanentemente, sin forma de
+recuperarse sin intervención manual en la base de datos. Este bug
+llevaba viviendo en el código desde la Fase 12 y ningún test de backend
+lo encontró porque ninguno ejercita dos requests concurrentes reales —
+exactamente el tipo de bug para el que sirve un test E2E real.
+
+**Corrección** (`backend/app/db/models/messaging.py`,
+`backend/app/services/messaging.py`, migración
+`a853e2b178a6_conversation_participants_unique_user`):
+`conversation_participants.user_id` gana una restricción `UNIQUE` (solo
+el acudiente se guarda como participante — un director nunca — así que
+esa columna nunca debería repetirse; ver el comentario en el modelo).
+La migración limpia primero cualquier duplicado que ya existiera en la
+base (conserva la conversación con más mensajes reales por acudiente,
+descarta las demás junto con sus mensajes) antes de crear la
+restricción. `get_or_create_conversation_for_padre` ahora captura el
+`IntegrityError` que la base de datos lanzaría si pierde la carrera, y
+reutiliza la conversación que ganó en vez de propagar el error — la
+base de datos, no la app, tiene la última palabra.
+
+Un test de backend directo para esta carrera se intentó y se descartó:
+reproducirla con corrutinas reales (`asyncio.gather`) resultó frágil
+(contra Postgres local cada operación es tan rápida que el timing casi
+nunca coincide) y forzarla con sincronización explícita chocó con un
+límite interno de SQLAlchemy async (pre-ping de conexión + greenlet) en
+este entorno de test. Como el disparador real (el doble-montaje de
+efectos de React StrictMode) es determinista, no un timing incierto, el
+propio `portal-guardian-flow.spec.ts` — que sí lo dispara de verdad en
+un navegador real — queda como el test de regresión de este bug.
+
+### Validado
+
+`ruff`/`black`/`mypy app` limpios, 185/185 tests de backend pasando (sin
+tests nuevos de backend para este fix, ver nota de arriba). Los 7 tests
+de Playwright (`auth.spec.ts` + los dos nuevos) pasando en una corrida
+completa contra el stack real en Docker — incluyendo
+`portal-guardian-flow.spec.ts` de punta a punta después del fix, sin el
+crash que el primer intento sí mostró.
+
+### Sigue pendiente después de la Fase 28
+
+Al momento de mergear las Fases 26 (con la 29 adentro), 27 y 28 juntas
+a `develop`, el panorama real es:
+
+- Cobertura E2E todavía no incluye: roles, usuarios, auditoría,
+  certificados, marca (Fase 26), ni paginación (Fase 23) — alcance
+  acotado a propósito a los dos flujos de mayor riesgo (ver arriba).
+- Más de un color personalizable más allá de primario/acento,
+  paginación de eventos/mensajería/galería — sin cambios.
+- Hardening de `authorization.py` y upload real de logo ya estaban
+  resueltos por las Fases 27 y 29 respectivamente (ver esas secciones,
+  más arriba en este mismo documento) — las notas de "pendiente" de
+  cada fase individual quedaron desactualizadas entre sí porque las
+  tres ramas se escribieron en paralelo sin verse; esta nota final es
+  la que vale.

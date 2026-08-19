@@ -23,7 +23,18 @@ class ConversationParticipant(Base):
     __tablename__ = "conversation_participants"
 
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    # `unique=True` (Fase 27): solo el acudiente se guarda como participante
+    # (ver `app.repositories.messaging.create_conversation`), y un acudiente
+    # tiene como máximo una conversación — sin esto, dos requests casi
+    # simultáneos a "iniciar conversación" (ej. el doble-montaje de efectos
+    # de React StrictMode en dev, o dos pestañas en producción) podían ver
+    # ambos "no existe todavía" antes de que ninguno confirmara su INSERT, y
+    # terminaban creando dos conversaciones para el mismo padre — la
+    # siguiente lectura de `get_conversation_for_padre` reventaba con
+    # `MultipleResultsFound`, dejando su mensajería rota hasta una
+    # intervención manual en la base de datos. Encontrado con un test E2E
+    # real (Playwright) contra el stack en Docker, no en un test de backend.
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, unique=True)
 
     conversation: Mapped[Conversation] = relationship(back_populates="participants")
 

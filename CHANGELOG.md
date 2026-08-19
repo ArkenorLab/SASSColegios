@@ -478,6 +478,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Fixed
 
+- Fase 28: `get_or_create_conversation_for_padre` hacía "leer si existe,
+  si no crear" sin protección a nivel de base de datos — dos requests
+  casi simultáneos al montar `/portal/mensajes` (React StrictMode monta
+  cada componente dos veces a propósito en dev, pero lo mismo puede
+  pasar en producción con dos pestañas o una recarga rápida) podían
+  crear dos `Conversation` para el mismo acudiente, y cualquier lectura
+  posterior reventaba con `MultipleResultsFound` — mensajería rota
+  permanentemente sin intervención manual en la base de datos. Bug
+  presente desde la Fase 12, encontrado con un test E2E de Playwright
+  real (`portal-guardian-flow.spec.ts`), no con un test de backend.
+  Corrección: `conversation_participants.user_id` gana una restricción
+  `UNIQUE` (migración con limpieza de duplicados previos incluida), y el
+  servicio captura el `IntegrityError` de perder la carrera para
+  reutilizar la conversación ganadora en vez de propagar el error.
 - Fase 5: corregido un bug de autorización encontrado por los propios tests
   antes de mergear — `user_can_view_student` decidía el alcance por si
   existía un `Guardian` vinculado en vez de por el rol de la cuenta, dejando
