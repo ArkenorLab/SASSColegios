@@ -1118,5 +1118,68 @@ no corregido ahora por estar fuera del pedido de esta fase.
 - Los mismos de siempre: más de un color personalizable, paginación de
   eventos/mensajería/galería, cobertura E2E de roles/usuarios/auditoría/
   certificados/marca.
-- Hallazgo colateral de `mark_conversation_read` (ver arriba), sin
-  corregir.
+- ~~Hallazgo colateral de `mark_conversation_read`~~ — **corregido** en
+  la Fase 31 (ver abajo).
+
+## Fase 31 — Auditoría de "¿qué falta?" y corrección de dos hallazgos
+
+El cliente pidió un inventario completo de pendientes ("¿qué temas
+faltan?") y después pidió empezar a corregirlos. Se compiló el
+inventario completo (deuda técnica, recortes de alcance acordados,
+funcionalidad del requerimiento original nunca construida, e
+infraestructura de producción pendiente) y se resolvieron los dos ítems
+de menor riesgo y mayor valor inmediato: la documentación de seguridad
+desactualizada y la condición de carrera de bajo impacto que había
+quedado documentada, no corregida, al cierre de la Fase 30.
+
+### `SECURITY.md` actualizado hasta la Fase 30
+
+Se había quedado congelado en la Fase 19 — no reflejaba los 3 hallazgos
+críticos de aislamiento multi-tenant de la Fase 25, el hardening
+anti-IDOR de la Fase 27, ni el fix de mensajería de la Fase 28. Riesgo
+real: alguien de seguridad podía leer una versión del estado que ya no
+era cierta desde hacía 5 fases. De paso se encontró y corrigió un bug
+del propio documento: el título "Incidente detectado en la Fase 5"
+aparecía **dos veces**, la segunda con contenido que no tenía nada que
+ver (recordatorios generales de buenas prácticas, no un incidente) —
+probablemente un copy-paste de la plantilla de sección que nadie
+renombró. Se agregaron también dos filas nuevas a la tabla de amenazas
+(fuga cross-tenant, condiciones de carrera/TOCTOU) para que el
+documento hable el mismo idioma que las fases recientes.
+
+### Condición de carrera en `mark_conversation_read` (hallazgo de la Fase 30)
+
+Mismo patrón exacto que el fix de mensajería de la Fase 28
+(`get_or_create_conversation_for_padre`), pero más simple: `MessageRead`
+ya tiene una primary key compuesta (`message_id`, `user_id`) que actúa
+como restricción única — no hizo falta ninguna migración nueva, solo
+capturar el `IntegrityError` que la base de datos ya lanzaba sin que
+nadie lo manejara. `mark_conversation_read` ahora descarta ese intento
+(y hace `rollback`) en vez de propagar un 500: si dos requests casi
+simultáneos calculan el mismo conjunto de "no leídos" antes de que
+ninguno confirme su `INSERT`, el segundo pierde la carrera pero el
+efecto que le importa al usuario (esos mensajes marcados como leídos)
+ya lo logró el primero.
+
+Test de regresión nuevo en `test_messaging.py`, mismo truco
+determinista que el de la Fase 28 (evitar corrutinas/timing real, que
+resultó frágil esa vez): se inserta directamente la fila "ganadora" como
+si otro request ya la hubiera confirmado, y se parchea
+`list_unread_message_ids` para que este request la vea igual como "no
+leída" — reproduce el efecto observable exacto de la carrera real, sin
+pelear con el pool de conexiones async de SQLAlchemy. Confirmado
+revirtiendo el fix a mano: el test revienta con el mismo `IntegrityError`
+real que apareció en los logs durante la validación de la Fase 30.
+**203/203 tests de backend pasando**, `ruff`/`black`/`mypy app`
+limpios.
+
+### Sigue pendiente después de la Fase 31
+
+El resto del inventario compilado para el cliente, sin tocar todavía:
+más de un color personalizable, paginación de eventos/mensajería/
+galería, cobertura E2E de roles/usuarios/auditoría/certificados/marca,
+Portal Docente/Portal Estudiante (nunca construidos, el requerimiento
+original los marca como "futuro"), sistema de notificaciones de negocio,
+`must_change_password` sin ningún flujo que lo active, configuración
+institucional sin endpoint API, y todo lo de infraestructura de
+producción (despliegue real, monitoreo externo, CI de E2E).
