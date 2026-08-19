@@ -47,13 +47,13 @@ def _set_session_cookie(response: Response, session_id: str, remember_me: bool) 
     )
 
 
-def _to_user_public(user: User) -> UserPublic:
+async def _to_user_public(user: User) -> UserPublic:
     return UserPublic(
         id=user.id,
         email=user.email,
         role=user.role.name,
         must_change_password=user.must_change_password,
-        institution=InstitutionBrandingPublic.from_model(user.institution),
+        institution=await InstitutionBrandingPublic.from_model(user.institution),
     )
 
 
@@ -83,7 +83,7 @@ async def login(
 
     user_with_role = await users_repo.get_by_id_with_role(db, user.id)
     assert user_with_role is not None
-    return _to_user_public(user_with_role)
+    return await _to_user_public(user_with_role)
 
 
 @router.post("/logout", response_model=MessageResponse)
@@ -114,7 +114,7 @@ async def me(
 ) -> UserPublic:
     user_with_role = await users_repo.get_by_id_with_role(db, user.id)
     assert user_with_role is not None
-    return _to_user_public(user_with_role)
+    return await _to_user_public(user_with_role)
 
 
 @router.post("/change-password", response_model=MessageResponse)
