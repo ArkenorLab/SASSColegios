@@ -18,6 +18,8 @@ transversal a todas las fases del roadmap.
 | Path traversal / file upload attacks | Nombres de archivo generados por el sistema, validación de extensión + MIME real + tamaño máximo, storage fuera del contenedor (Object Storage) |
 | Mass assignment | DTOs explícitos de entrada; nunca deserializar el body directo sobre el modelo ORM |
 | Fuga de archivos privados | URLs firmadas con expiración corta, nunca bucket público, verificación de autorización antes de emitir la URL |
+| Fuga cross-tenant (multi-institución) | Toda consulta que resuelve un recurso por `id` filtra primero por `institution_id` de la sesión; las primitivas anti-IDOR además verifican `institution_id` por sí mismas como segunda capa, sin depender de que el caller lo haya hecho bien |
+| Condiciones de carrera (TOCTOU) | Invariantes de negocio reforzadas con restricciones `UNIQUE` a nivel de base de datos, nunca solo un `SELECT` previo en la app — la app maneja el conflicto (`IntegrityError`) en vez de asumir que su propia lectura sigue siendo válida al momento de escribir |
 
 Principio aplicado a toda funcionalidad nueva: antes de construirla, se
 documenta explícitamente "¿cómo podría abusar de esto un usuario malicioso?" y
@@ -75,12 +77,39 @@ de producción real.
   desarrollo.
 - **Implementado (Fase 19)**: gestión de usuarios (invitar/listar/activar/
   desactivar) y visor de auditoría vía API — ver `POST /api/v1/users/invite`
-  y `GET /api/v1/audit-logs` en API.md. Cambiar qué permisos tiene un rol
-  sigue siendo editar `scripts/seed.py` directamente (`GET /api/v1/roles`
-  es de solo lectura).
+  y `GET /api/v1/audit-logs` en API.md.
+- **Implementado (Fase 20)**: `PUT /api/v1/roles/{id}/permissions` — ya no
+  hace falta editar `scripts/seed.py` a mano para cambiar qué puede hacer
+  un rol. Guardrail explícito: rechaza cualquier cambio que deje el
+  sistema sin ningún rol con `users:manage` (nadie podría volver a
+  gestionar usuarios ni deshacer el propio cambio).
+- **Implementado (Fases 24/25)**: SaaS multi-tenant real. La Fase 25 hizo
+  una auditoría completa de aislamiento entre instituciones y corrigió 3
+  fugas cross-tenant reales — ver "Hallazgos de la Fase 25" más abajo.
+- **Implementado (Fase 27)**: las primitivas anti-IDOR
+  (`app.services.authorization`) verifican `institution_id` por sí
+  mismas como segunda capa, en vez de depender solo de que el caller
+  haya resuelto el recurso filtrado por institución — ver "Hallazgos de
+  la Fase 27" más abajo.
+- **Implementado (Fase 28)**: `conversation_participants.user_id` gana
+  una restricción `UNIQUE` — cierra una condición de carrera real
+  (`get_or_create_conversation_for_padre`) que podía dejar a un
+  acudiente con la mensajería rota permanentemente. Ver la fila
+  "Condiciones de carrera" de la tabla de arriba.
+- **Implementado (Fase 29)**: upload real de logo institucional
+  (`POST /api/v1/institutions/me/logo`) sigue exactamente el mismo
+  patrón de URL firmada de corta duración que boletines/galería —
+  nunca un archivo servido por path público directo.
 - **Pendiente, sin fase asignada**: configuración institucional vía API
   (hoy solo existe por acceso directo a la base) — ver la nota en API.md,
   sección "Grupos de endpoints planeados".
+- **Pendiente, hallazgo de bajo impacto (Fase 30)**: `mark_conversation_read`
+  puede lanzar una condición de carrera benigna similar a la de la Fase 28
+  (`IntegrityError` en `message_reads` bajo doble-montaje de React) — el
+  frontend ya ignora esa llamada específica (`.catch(() => {})`) así que
+  no hay impacto visible para el acudiente, pero conviene aplicarle el
+  mismo patrón de la Fase 28 (constraint + manejo explícito del conflicto)
+  en una futura fase de hardening de mensajería.
 
 ### Incidente detectado en la Fase 5 (corregido antes de mergear)
 
@@ -130,14 +159,60 @@ contra lo que la documentación decía) y se corrigieron cuatro huecos reales:
    Deshabilitados fuera de desarrollo en `app.main.create_app`.
 
 También se encontró (documentado en API.md) que el grupo de endpoints de
-administración (`/users /roles /permissions /audit-logs /settings`) nunca
-tuvo una fase real asignada tras la planeación inicial de FASE 0 — hoy no
-hay forma de gestionar cuentas/roles ni consultar auditoría salvo por
-`scripts/seed.py` o acceso directo a la base. No es una vulnerabilidad en
-sí, pero es una limitación operativa real que conviene resolver antes de
-un despliegue con más de una cuenta DIRECTOR.
+administración (`/users /roles /permissions /audit-logs`) nunca tuvo una
+fase real asignada tras la planeación inicial de FASE 0 — resuelto en las
+Fases 19/20 (ver arriba). Solo queda pendiente `/settings` (configuración
+institucional, ej. política de mora), hoy únicamente editable por acceso
+directo a la base.
 
-### Incidente detectado en la Fase 5 (corregido antes de mergear)
+### Hallazgos de la Fase 25 (auditoría de aislamiento multi-tenant)
+
+Con el producto ya confirmado como SaaS multi-tenant (Fase 24), se hizo
+una auditoría dedicada — dos frentes en paralelo revisando cada endpoint
+que recibe un `id` de recurso, con datos reales de más de una institución
+conviviendo — y se encontraron y corrigieron 2 fugas críticas y 1 de
+hardening:
+
+1. **`DELETE /students/{id}/guardians/{guardian_id}`** no validaba que el
+   estudiante perteneciera a la institución del actor antes de borrar el
+   vínculo, a diferencia de su endpoint hermano (`POST`, que sí lo hacía)
+   — cualquier cuenta con `guardians:write` podía desvincular un acudiente
+   real de un estudiante de **otra institución**.
+2. **`PUT /roles/{id}/permissions`**: `Role`/`RolePermission` eran tablas
+   **globales** (decisión tomada antes de que existiera multi-tenant
+   real) — un Director de una institución podía editar el catálogo de
+   permisos compartido y afectar instantáneamente a todas las demás.
+   Corregido: `Role` pasa a ser por institución, cada una clona su propio
+   catálogo al darse de alta.
+3. **`GET /audit-logs`**: el filtro exponía a cualquier institución las
+   filas de auditoría sin actor (altas de instituciones nuevas, intentos
+   de login fallidos con un correo inexistente) — `AuditLog` gana una
+   columna `institution_id` real, explícita en cada uno de los ~39
+   call-sites que registran un evento (sin default, para que cada caller
+   lo piense en vez de olvidarlo en silencio).
+
+**Hallazgo de hardening, documentado entonces y resuelto en la Fase 27**:
+las primitivas anti-IDOR (`user_can_view_student`, etc.) no verificaban
+`institution_id` por sí mismas — dependían de que el caller ya hubiera
+resuelto el recurso filtrado por institución. No era explotable en ese
+momento (todos los call-sites reales filtraban bien), pero sí un riesgo
+latente para el próximo endpoint que no repitiera el patrón.
+
+### Hallazgos de la Fase 27 (hardening de las primitivas anti-IDOR)
+
+Cierra el hallazgo de hardening de la Fase 25. `user_can_view_student`,
+`user_can_view_event` y `user_can_view_album` ahora comparan
+`entidad.institution_id != user.institution_id` como primer chequeo,
+antes de cualquier lógica de rol o visibilidad — ni siquiera un evento o
+álbum marcado `PUBLICO` cruza el límite de institución.
+`user_can_view_enrollment`/`_charge`/`_report` no necesitaron cambio de
+código: ya delegaban en `user_can_view_student`, así que heredan el
+guardrail nuevo gratis. Sin cambio de firma en ninguna de las 6 funciones
+ni en sus call-sites — `user.institution_id` y el `institution_id` del
+propio recurso (directo o vía el `Student` que la función ya carga)
+alcanzan para el chequeo.
+
+## Recordatorios generales
 
 - Nunca contraseñas en texto plano: hashing con salt (Argon2) — ver arriba.
 - Nunca `.env` ni secretos reales en Git — solo `.env.example` con placeholders.
