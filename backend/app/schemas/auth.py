@@ -14,7 +14,9 @@ class UserPublic(BaseModel):
     email: EmailStr
     role: str
     must_change_password: bool
-    institution: InstitutionBrandingPublic
+    # `None` solo para un Super Admin de plataforma (Fase 33) — nunca para
+    # una cuenta de institución (Director/Docente/Padre/Estudiante).
+    institution: InstitutionBrandingPublic | None
 
 
 class ChangePasswordRequest(BaseModel):

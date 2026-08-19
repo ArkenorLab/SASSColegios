@@ -3,7 +3,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.enums import TuitionChargeStatus
 from app.db.models import PaymentConcept, TuitionCharge, User
 from app.db.session import get_db
@@ -61,7 +61,7 @@ async def create_payment_concept(
 async def list_payment_concepts(
     user: User = Depends(require_permission("payments:read")), db: AsyncSession = Depends(get_db)
 ) -> list[PaymentConceptPublic]:
-    concepts = await billing_repo.list_concepts(db, user.institution_id)
+    concepts = await billing_repo.list_concepts(db, require_institution_id(user))
     return [PaymentConceptPublic.from_model(c) for c in concepts]
 
 
@@ -72,17 +72,19 @@ async def create_charge(
     user: User = Depends(require_permission("payments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> TuitionChargePublic:
-    student = await students_repo.get_by_id(db, user.institution_id, payload.student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), payload.student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
-    enrollment = await enrollments_repo.get_by_id(db, user.institution_id, payload.enrollment_id)
+    enrollment = await enrollments_repo.get_by_id(
+        db, require_institution_id(user), payload.enrollment_id
+    )
     if enrollment is None or enrollment.student_id != student.id:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "Matrícula no encontrada para ese estudiante."
         )
 
-    concept = await billing_repo.get_concept(db, user.institution_id, payload.concept_id)
+    concept = await billing_repo.get_concept(db, require_institution_id(user), payload.concept_id)
     if concept is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Concepto de pago no encontrado.")
 
@@ -97,9 +99,9 @@ async def create_charge(
     # Re-consultar con `payments`/`adjustments` precargados: el objeto recién
     # creado no los trae, y accederlos sin `selectinload` en un AsyncSession
     # revienta con MissingGreenlet (ver el comentario en el servicio).
-    charge = await billing_repo.get_charge(db, user.institution_id, created.id)
+    charge = await billing_repo.get_charge(db, require_institution_id(user), created.id)
     assert charge is not None
-    return await _to_public(db, charge, user.institution_id)
+    return await _to_public(db, charge, require_institution_id(user))
 
 
 @router.get("/charges", response_model=TuitionChargePage)
@@ -122,14 +124,14 @@ async def list_charges(
 
     charges, total = await billing_repo.search(
         db,
-        institution_id=user.institution_id,
+        institution_id=require_institution_id(user),
         guardian_id=guardian_id,
         status=status_filter,
         page=page,
         page_size=page_size,
     )
 
-    grace_days = await billing_service.get_grace_days(db, user.institution_id)
+    grace_days = await billing_service.get_grace_days(db, require_institution_id(user))
     items = [
         TuitionChargePublic.from_model(c, summarize_charge(c, grace_days=grace_days))
         for c in charges
@@ -145,7 +147,9 @@ async def list_charges(
 async def refresh_overdue_charges(
     user: User = Depends(require_permission("payments:write")), db: AsyncSession = Depends(get_db)
 ) -> RefreshOverdueResponse:
-    updated = await billing_service.refresh_overdue_charges(db, institution_id=user.institution_id)
+    updated = await billing_service.refresh_overdue_charges(
+        db, institution_id=require_institution_id(user)
+    )
     return RefreshOverdueResponse(updated=updated)
 
 
@@ -155,10 +159,10 @@ async def get_charge(
     user: User = Depends(require_permission("payments:read")),
     db: AsyncSession = Depends(get_db),
 ) -> TuitionChargePublic:
-    charge = await billing_repo.get_charge(db, user.institution_id, charge_id)
+    charge = await billing_repo.get_charge(db, require_institution_id(user), charge_id)
     if charge is None or not await user_can_view_charge(db, user, charge):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Mensualidad no encontrada.")
-    return await _to_public(db, charge, user.institution_id)
+    return await _to_public(db, charge, require_institution_id(user))
 
 
 @router.post("/charges/{charge_id}/payments", response_model=TuitionChargePublic)
@@ -169,7 +173,7 @@ async def register_payment(
     user: User = Depends(require_permission("payments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> TuitionChargePublic:
-    charge = await billing_repo.get_charge(db, user.institution_id, charge_id)
+    charge = await billing_repo.get_charge(db, require_institution_id(user), charge_id)
     if charge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Mensualidad no encontrada.")
 
@@ -185,7 +189,7 @@ async def register_payment(
     except billing_service.BillingServiceError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    return await _to_public(db, charge, user.institution_id)
+    return await _to_public(db, charge, require_institution_id(user))
 
 
 @router.post("/charges/{charge_id}/payments/{payment_id}/void", response_model=TuitionChargePublic)
@@ -197,7 +201,7 @@ async def void_payment(
     user: User = Depends(require_permission("payments:void")),
     db: AsyncSession = Depends(get_db),
 ) -> TuitionChargePublic:
-    charge = await billing_repo.get_charge(db, user.institution_id, charge_id)
+    charge = await billing_repo.get_charge(db, require_institution_id(user), charge_id)
     if charge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Mensualidad no encontrada.")
 
@@ -217,7 +221,7 @@ async def void_payment(
     except billing_service.BillingServiceError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    return await _to_public(db, charge, user.institution_id)
+    return await _to_public(db, charge, require_institution_id(user))
 
 
 @router.post("/charges/{charge_id}/adjustments", response_model=TuitionChargePublic)
@@ -228,7 +232,7 @@ async def add_adjustment(
     user: User = Depends(require_permission("payments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> TuitionChargePublic:
-    charge = await billing_repo.get_charge(db, user.institution_id, charge_id)
+    charge = await billing_repo.get_charge(db, require_institution_id(user), charge_id)
     if charge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Mensualidad no encontrada.")
 
@@ -242,7 +246,7 @@ async def add_adjustment(
         actor=user,
         ip_address=_client_ip(request),
     )
-    return await _to_public(db, charge, user.institution_id)
+    return await _to_public(db, charge, require_institution_id(user))
 
 
 @router.post("/charges/{charge_id}/cancel", response_model=TuitionChargePublic)
@@ -253,7 +257,7 @@ async def cancel_charge(
     user: User = Depends(require_permission("payments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> TuitionChargePublic:
-    charge = await billing_repo.get_charge(db, user.institution_id, charge_id)
+    charge = await billing_repo.get_charge(db, require_institution_id(user), charge_id)
     if charge is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Mensualidad no encontrada.")
 
@@ -264,4 +268,4 @@ async def cancel_charge(
     except billing_service.BillingServiceError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    return await _to_public(db, charge, user.institution_id)
+    return await _to_public(db, charge, require_institution_id(user))

@@ -10,7 +10,7 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.core.tokens import verify_token
 from app.db.models import User
 from app.db.session import get_db
@@ -87,7 +87,7 @@ async def update_own_institution_branding(
     """
     institution = await institutions_service.update_branding(
         db,
-        institution_id=user.institution_id,
+        institution_id=require_institution_id(user),
         fields=payload,
         actor=user,
         ip_address=_client_ip(request),
@@ -113,7 +113,7 @@ async def upload_own_institution_logo(
     try:
         institution = await institutions_service.upload_logo(
             db,
-            institution_id=user.institution_id,
+            institution_id=require_institution_id(user),
             content=content,
             actor=user,
             ip_address=_client_ip(request),

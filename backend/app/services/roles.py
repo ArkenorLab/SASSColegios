@@ -10,6 +10,12 @@ from app.services.audit import record_audit_event
 # nadie podría volver a gestionar cuentas ni deshacer el propio cambio.
 PROTECTED_PERMISSION = "users:manage"
 
+# Permiso exclusivo del rol global SUPERADMIN (Fase 33) — nunca asignado a
+# ningún rol por institución, ni siquiera DIRECTOR (que recibe "todos los
+# permisos existentes" dinámicamente, ver DEFAULT_ROLE_PERMISSIONS más
+# abajo, pero ese universo es "todos los permisos de un tenant", no este).
+PLATFORM_PERMISSION = "platform:manage"
+
 # Catálogo de roles por defecto para una institución nueva (Fase 25 — cada
 # institución clona su propio juego al darse de alta, ver
 # `seed_default_roles`). DIRECTOR no aparece acá: siempre recibe TODOS los
@@ -48,6 +54,41 @@ class LastManagerRoleError(RoleServiceError):
     pass
 
 
+def _require_role_institution_id(role: Role) -> int:
+    """Estrecha `Role.institution_id` (`int | None`, Fase 33) a `int`.
+
+    Nullable solo para el rol global SUPERADMIN (sin institución) — y
+    `update_role_permissions` nunca actúa sobre ese rol: el único llamador
+    (`app.api.v1.roles`) resuelve el `role` vía `GET/PUT /roles/{id}` con
+    `institution_id` ya no-nulo (`require_institution_id(user)` sobre el
+    actor autenticado), así que un `role` de institución siempre lo tiene.
+    """
+    assert role.institution_id is not None, "Rol de institución sin institution_id."
+    return role.institution_id
+
+
+async def seed_platform_role(db: AsyncSession) -> Role:
+    """Crea (idempotente) el rol SUPERADMIN, global — sin institución.
+
+    A diferencia de `seed_default_roles`, esto se corre UNA sola vez para
+    toda la plataforma (no una vez por institución): un Super Admin
+    gestiona instituciones, no pertenece a ninguna. Se llama solo desde
+    `scripts/seed.py` — no existe (ni debe existir) un endpoint que cree
+    este rol, para que nunca se pueda crear un Super Admin nuevo desde la
+    API.
+    """
+    role = await roles_repo.get_global_by_name(db, "SUPERADMIN")
+    if role is None:
+        role = Role(name="SUPERADMIN", institution_id=None)
+        db.add(role)
+        await db.flush()
+        role = await roles_repo.get_global_by_id(db, role.id)
+        assert role is not None
+    role.permissions = await roles_repo.list_by_codes(db, [PLATFORM_PERMISSION])
+    await db.flush()
+    return role
+
+
 async def seed_default_roles(db: AsyncSession, institution_id: int) -> None:
     """Crea (idempotente) los 4 roles por defecto + sus permisos para una
 
@@ -55,8 +96,14 @@ async def seed_default_roles(db: AsyncSession, institution_id: int) -> None:
     como por `app.services.institutions.request_institution_signup`
     (cada institución nueva que se da de alta).
     """
+    # `PLATFORM_PERMISSION` queda excluido a propósito: es exclusivo del
+    # rol global SUPERADMIN (Fase 33), nunca de un DIRECTOR de un tenant,
+    # aunque técnicamente sea "un permiso más" en el catálogo — sin este
+    # filtro, cualquier institución nueva le daría a su Director acceso a
+    # gestionar la plataforma completa.
     all_permissions = await roles_repo.list_all_permissions(db)
-    role_codes = {"DIRECTOR": [p.code for p in all_permissions], **DEFAULT_ROLE_PERMISSIONS}
+    director_codes = [p.code for p in all_permissions if p.code != PLATFORM_PERMISSION]
+    role_codes = {"DIRECTOR": director_codes, **DEFAULT_ROLE_PERMISSIONS}
 
     for role_name, codes in role_codes.items():
         role = await roles_repo.get_by_name(db, role_name, institution_id)
@@ -91,7 +138,7 @@ async def update_role_permissions(
             db,
             exclude_role_id=role.id,
             code=PROTECTED_PERMISSION,
-            institution_id=role.institution_id,
+            institution_id=_require_role_institution_id(role),
         )
         if not has_other_manager:
             raise LastManagerRoleError(

@@ -16,7 +16,41 @@ async def list_all(db: AsyncSession, institution_id: int) -> list[Role]:
 
 
 async def get_by_name(db: AsyncSession, name: str, institution_id: int) -> Role | None:
-    stmt = select(Role).where(Role.name == name, Role.institution_id == institution_id)
+    # `permissions` precargado (igual que `get_by_id`): `seed_default_roles`
+    # reasigna esta colección completa incluso para un rol que YA existía
+    # (re-correr `scripts/seed.py` contra una base ya sembrada, que se
+    # supone idempotente) — sin esto, esa reasignación dispara un
+    # lazy-load síncrono de la colección vieja (`MissingGreenlet`).
+    stmt = (
+        select(Role)
+        .options(selectinload(Role.permissions))
+        .where(Role.name == name, Role.institution_id == institution_id)
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def get_global_by_name(db: AsyncSession, name: str) -> Role | None:
+    """Igual que `get_by_name` pero para un rol sin institución (Fase 33
+
+    — hoy solo existe SUPERADMIN). Nunca usar esto para los 4 roles por
+    institución: `Role.institution_id IS NULL` es justamente lo que los
+    distingue de esos.
+    """
+    stmt = select(Role).where(Role.name == name, Role.institution_id.is_(None))
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def get_global_by_id(db: AsyncSession, role_id: int) -> Role | None:
+    """Igual que `get_by_id` pero para un rol sin institución — con
+
+    `permissions` precargado, para poder reasignar la colección completa
+    sin disparar un lazy-load síncrono (`MissingGreenlet`).
+    """
+    stmt = (
+        select(Role)
+        .options(selectinload(Role.permissions))
+        .where(Role.id == role_id, Role.institution_id.is_(None))
+    )
     return (await db.execute(stmt)).scalar_one_or_none()
 
 

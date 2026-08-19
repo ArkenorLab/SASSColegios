@@ -75,6 +75,7 @@ PERMISSIONS = [
     ("users:manage", "Gestionar usuarios, roles y permisos"),
     ("audit:read", "Consultar auditoría"),
     ("settings:manage", "Gestionar configuración institucional"),
+    ("platform:manage", "Gestionar instituciones de la plataforma (Super Admin)"),
 ]
 
 # Roles/permisos por rol: ver app.services.roles.DEFAULT_ROLE_PERMISSIONS
@@ -117,6 +118,26 @@ async def seed() -> None:
             if permission is None:
                 session.add(Permission(code=code, description=description))
         await session.flush()
+
+        # Rol y usuario de plataforma (Fase 33) — sin institución, va antes
+        # de `seed_default_roles` a propósito: ese exige que `platform:manage`
+        # ya exista en el catálogo de `Permission` para poder excluirlo al
+        # armar el conjunto "todos los permisos" de DIRECTOR.
+        platform_role = await roles_service.seed_platform_role(session)
+        superadmin_user = (
+            await session.execute(select(User).where(User.email == "superadmin@happyface.internal"))
+        ).scalar_one_or_none()
+        if superadmin_user is None:
+            superadmin_user = User(
+                institution_id=None,
+                email="superadmin@happyface.internal",
+                password_hash=hash_password("CambiarAhora123!"),
+                role_id=platform_role.id,
+                status=UserStatus.ACTIVO,
+                must_change_password=False,
+            )
+            session.add(superadmin_user)
+            await session.flush()
 
         await roles_service.seed_default_roles(session, institution.id)
         director_role = await roles_repo.get_by_name(session, "DIRECTOR", institution.id)

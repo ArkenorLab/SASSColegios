@@ -17,7 +17,9 @@ export type CurrentUser = {
   email: string;
   role: string;
   must_change_password: boolean;
-  institution: InstitutionBranding;
+  // `null` solo para un Super Admin de plataforma (Fase 33, rol
+  // SUPERADMIN) — nunca para una cuenta de institución.
+  institution: InstitutionBranding | null;
 };
 
 export class ApiError extends Error {
@@ -103,7 +105,33 @@ export function fetchCurrentUser() {
  * requerimiento (RBAC): Director administra, Padre solo consulta a sus hijos.
  */
 export function landingPathForRole(role: string): string {
+  if (role === "SUPERADMIN") return "/plataforma";
   return role === "DIRECTOR" ? "/admin" : "/portal";
+}
+
+// ---------------------------------------------------------------------------
+// Plataforma (Fase 33 — Super Admin, gestiona instituciones)
+// ---------------------------------------------------------------------------
+
+export type PlatformInstitution = {
+  id: number;
+  name: string;
+  slug: string;
+  type: "GUARDERIA" | "COLEGIO";
+  status: "ACTIVA" | "SUSPENDIDA";
+  created_at: string;
+  director_emails: string[];
+};
+
+export function listPlatformInstitutions() {
+  return request<PlatformInstitution[]>("/api/v1/platform/institutions");
+}
+
+export function updateInstitutionStatus(id: number, status: "ACTIVA" | "SUSPENDIDA") {
+  return request<PlatformInstitution>(`/api/v1/platform/institutions/${id}/status`, {
+    method: "POST",
+    body: JSON.stringify({ status }),
+  });
 }
 
 /**

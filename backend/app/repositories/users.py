@@ -41,4 +41,5 @@ async def get_by_id_with_role(db: AsyncSession, user_id: int) -> User | None:
 
 
 async def get_by_email(db: AsyncSession, email: str) -> User | None:
-    return (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    stmt = select(User).options(selectinload(User.institution)).where(User.email == email)
+    return (await db.execute(stmt)).scalar_one_or_none()

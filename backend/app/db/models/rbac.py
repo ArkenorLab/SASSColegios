@@ -13,8 +13,11 @@ class Role(Base):
     # un rol compartido entre instituciones permitía que el Director de
     # una editara los permisos de todas las demás). Cada institución
     # nueva clona su propio catálogo de 4 roles al darse de alta (ver
-    # `seed_default_roles`).
-    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id"))
+    # `seed_default_roles`). Nullable a propósito (Fase 33): el único rol
+    # sin institución es SUPERADMIN, global a la plataforma, creado una
+    # sola vez (ver `app.services.roles.seed_platform_role`) — nunca
+    # creado ni editable desde la API de instituciones.
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"))
     name: Mapped[str] = mapped_column(String(50))
     description: Mapped[str | None] = mapped_column(String(255), default=None)
 

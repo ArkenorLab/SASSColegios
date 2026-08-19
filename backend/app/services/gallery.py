@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.deps import require_institution_id
 from app.db.enums import AlbumPrivacy, AuditResult, MediaType
 from app.db.models import Album, AlbumCourse, Media, User
 from app.infrastructure.storage import get_file_storage
@@ -50,7 +51,7 @@ async def list_visible_albums(db: AsyncSession, *, user: User) -> list[Album]:
 
     servicio para el razonamiento completo.
     """
-    albums = await gallery_repo.list_for_institution(db, user.institution_id)
+    albums = await gallery_repo.list_for_institution(db, require_institution_id(user))
 
     if user.role.name != "PADRE":
         return albums

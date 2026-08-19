@@ -1,6 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.deps import require_institution_id
 from app.db.enums import AuditResult
 from app.db.models import Conversation, Message, User
 from app.repositories import messaging as messaging_repo
@@ -27,18 +28,19 @@ async def get_or_create_conversation_for_padre(
     (ver `app.repositories.messaging.create_conversation` para el porqué).
     Idempotente: si el acudiente ya tiene una conversación, la reutiliza.
     """
-    director_ids = await users_repo.list_ids_by_role_name(db, padre.institution_id, "DIRECTOR")
+    institution_id = require_institution_id(padre)
+    director_ids = await users_repo.list_ids_by_role_name(db, institution_id, "DIRECTOR")
     if not director_ids:
         raise NoDirectorAvailableError(
             "La institución no tiene ningún usuario DIRECTOR configurado todavía."
         )
 
-    existing = await messaging_repo.get_conversation_for_padre(db, padre.institution_id, padre.id)
+    existing = await messaging_repo.get_conversation_for_padre(db, institution_id, padre.id)
     if existing is not None:
         return existing
 
     try:
-        conversation = await messaging_repo.create_conversation(db, padre.institution_id, padre.id)
+        conversation = await messaging_repo.create_conversation(db, institution_id, padre.id)
     except IntegrityError:
         # Carrera real entre el SELECT de arriba y este INSERT (Fase 27):
         # otra request concurrente para el mismo padre ganó y ya confirmó
@@ -48,7 +50,7 @@ async def get_or_create_conversation_for_padre(
         # el rollback no pierde nada de este request) y se reutiliza la que
         # ganó la carrera.
         await db.rollback()
-        winner = await messaging_repo.get_conversation_for_padre(db, padre.institution_id, padre.id)
+        winner = await messaging_repo.get_conversation_for_padre(db, institution_id, padre.id)
         assert winner is not None, "El IntegrityError solo ocurre si ya hay una fila ganadora."
         return winner
 
@@ -67,7 +69,7 @@ async def get_or_create_conversation_for_padre(
     # lazy-load implícito → MissingGreenlet) — mismo patrón que
     # `events_service.create_event`/`gallery_service.create_album`.
     conversation_with_participants = await messaging_repo.get_by_id(
-        db, padre.institution_id, conversation.id
+        db, institution_id, conversation.id
     )
     assert conversation_with_participants is not None
     return conversation_with_participants

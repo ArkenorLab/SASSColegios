@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.core.tokens import generate_token, verify_token
 from app.db.models import User
 from app.db.session import get_db
@@ -19,7 +19,7 @@ async def list_student_certificates(
     user: User = Depends(require_permission("reports:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[CertificatePeriodPublic]:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None or not await user_can_view_student(db, user, student):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -36,7 +36,7 @@ async def get_certificate_download_url(
     user: User = Depends(require_permission("reports:read")),
     db: AsyncSession = Depends(get_db),
 ) -> CertificateDownloadResponse:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None or not await user_can_view_student(db, user, student):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 

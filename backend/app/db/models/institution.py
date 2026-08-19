@@ -4,7 +4,7 @@ from sqlalchemy import Date, Enum, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
-from app.db.enums import BillingMode, InstitutionType
+from app.db.enums import BillingMode, InstitutionStatus, InstitutionType
 from app.db.mixins import TimestampMixin
 
 
@@ -19,6 +19,14 @@ class Institution(Base, TimestampMixin):
     )
     billing_mode: Mapped[BillingMode] = mapped_column(
         Enum(BillingMode, native_enum=False, length=32, create_constraint=True)
+    )
+    # Gestión de plataforma (Fase 33) — un Super Admin sin institución
+    # propia puede suspender una institución (ej. no pagó) sin borrar sus
+    # datos. Una institución `SUSPENDIDA` no puede loguearse (ver
+    # `app.services.auth.authenticate`), pero nada se elimina.
+    status: Mapped[InstitutionStatus] = mapped_column(
+        Enum(InstitutionStatus, native_enum=False, length=32, create_constraint=True),
+        default=InstitutionStatus.ACTIVA,
     )
     # Marca por tenant (Fase 24 — SaaS). `logo_url` es una URL externa
     # pegada a mano (se mantiene como opción simple para quien ya tiene su

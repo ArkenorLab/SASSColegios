@@ -3,7 +3,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import guardians as guardians_repo
@@ -34,7 +34,7 @@ async def create_guardian(
     try:
         guardian = await guardians_service.create_guardian(
             db,
-            institution_id=user.institution_id,
+            institution_id=require_institution_id(user),
             actor=user,
             ip_address=_client_ip(request),
             fields=payload.model_dump(),
@@ -54,7 +54,7 @@ async def list_guardians(
     db: AsyncSession = Depends(get_db),
 ) -> GuardianPage:
     guardians, total = await guardians_repo.search(
-        db, institution_id=user.institution_id, q=q, page=page, page_size=page_size
+        db, institution_id=require_institution_id(user), q=q, page=page, page_size=page_size
     )
     pages = math.ceil(total / page_size) if total else 0
     return GuardianPage(
@@ -101,7 +101,7 @@ async def get_guardian(
     user: User = Depends(require_permission("guardians:read")),
     db: AsyncSession = Depends(get_db),
 ) -> GuardianPublic:
-    guardian = await guardians_repo.get_by_id(db, user.institution_id, guardian_id)
+    guardian = await guardians_repo.get_by_id(db, require_institution_id(user), guardian_id)
     if guardian is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Acudiente no encontrado.")
     return GuardianPublic.from_model(guardian)
@@ -115,7 +115,7 @@ async def update_guardian(
     user: User = Depends(require_permission("guardians:write")),
     db: AsyncSession = Depends(get_db),
 ) -> GuardianPublic:
-    guardian = await guardians_repo.get_by_id(db, user.institution_id, guardian_id)
+    guardian = await guardians_repo.get_by_id(db, require_institution_id(user), guardian_id)
     if guardian is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Acudiente no encontrado.")
 
@@ -136,7 +136,7 @@ async def create_guardian_account(
     user: User = Depends(require_permission("guardians:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CreateAccountResponse:
-    guardian = await guardians_repo.get_by_id(db, user.institution_id, guardian_id)
+    guardian = await guardians_repo.get_by_id(db, require_institution_id(user), guardian_id)
     if guardian is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Acudiente no encontrado.")
 

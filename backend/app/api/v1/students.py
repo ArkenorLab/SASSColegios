@@ -3,7 +3,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.enums import StudentStatus
 from app.db.models import User
 from app.db.session import get_db
@@ -49,7 +49,7 @@ async def create_student(
     try:
         student = await students_service.create_student(
             db,
-            institution_id=user.institution_id,
+            institution_id=require_institution_id(user),
             actor=user,
             ip_address=_client_ip(request),
             fields=payload.model_dump(),
@@ -87,7 +87,7 @@ async def list_students(
 
     students, total = await students_repo.search(
         db,
-        institution_id=user.institution_id,
+        institution_id=require_institution_id(user),
         guardian_id=guardian_id,
         q=q,
         status=status_filter,
@@ -110,7 +110,7 @@ async def get_student(
     user: User = Depends(require_permission("students:read")),
     db: AsyncSession = Depends(get_db),
 ) -> StudentPublic:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
 
     # 404 (no 403) cuando el estudiante existe pero no es accesible: no le
     # confirmamos a un usuario no autorizado que el recurso existe.
@@ -128,7 +128,7 @@ async def update_student(
     user: User = Depends(require_permission("students:write")),
     db: AsyncSession = Depends(get_db),
 ) -> StudentPublic:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -139,7 +139,7 @@ async def update_student(
         doc_number = fields.get("doc_number", student.doc_number)
         if doc_number:
             existing = await students_repo.get_by_document(
-                db, user.institution_id, doc_type, doc_number
+                db, require_institution_id(user), doc_type, doc_number
             )
             if existing is not None and existing.id != student.id:
                 raise HTTPException(
@@ -160,7 +160,7 @@ async def change_student_status(
     user: User = Depends(require_permission("students:write")),
     db: AsyncSession = Depends(get_db),
 ) -> StudentPublic:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -181,7 +181,7 @@ async def delete_student(
     user: User = Depends(require_permission("students:write")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -199,7 +199,7 @@ async def list_student_guardians(
     user: User = Depends(require_permission("students:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[StudentGuardianPublic]:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None or not await user_can_view_student(db, user, student):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -219,11 +219,11 @@ async def link_guardian_to_student(
     user: User = Depends(require_permission("guardians:write")),
     db: AsyncSession = Depends(get_db),
 ) -> StudentGuardianPublic:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
-    guardian = await guardians_repo.get_by_id(db, user.institution_id, payload.guardian_id)
+    guardian = await guardians_repo.get_by_id(db, require_institution_id(user), payload.guardian_id)
     if guardian is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Acudiente no encontrado.")
 
@@ -259,7 +259,7 @@ async def unlink_guardian_from_student(
     user: User = Depends(require_permission("guardians:write")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -282,7 +282,7 @@ async def list_student_enrollments(
 
     2027→Transición, ...) — un registro por año académico.
     """
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None or not await user_can_view_student(db, user, student):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
@@ -300,11 +300,11 @@ async def list_student_charges(
 
     estado ya calculados (sección 16/17 del requerimiento).
     """
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None or not await user_can_view_student(db, user, student):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
-    grace_days = await billing_service.get_grace_days(db, user.institution_id)
+    grace_days = await billing_service.get_grace_days(db, require_institution_id(user))
     charges = await billing_repo.list_for_student(db, student_id)
     return [
         TuitionChargePublic.from_model(c, summarize_charge(c, grace_days=grace_days))
@@ -322,7 +322,7 @@ async def list_student_reports(
 
     20 del requerimiento: nunca se sobreescribe, se conserva todo).
     """
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None or not await user_can_view_student(db, user, student):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 

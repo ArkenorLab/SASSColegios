@@ -3,7 +3,7 @@ import math
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import audit as audit_repo
@@ -23,7 +23,7 @@ async def list_audit_logs(
 ) -> AuditLogPage:
     rows, total = await audit_repo.search(
         db,
-        user.institution_id,
+        require_institution_id(user),
         action=action,
         resource_type=resource_type,
         page=page,

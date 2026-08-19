@@ -35,6 +35,17 @@ export function PortalShell({ children }: { children: ReactNode }) {
 
   const { institution } = state.user;
 
+  if (!institution) {
+    // No debería pasar nunca: PortalShell es solo para cuentas de
+    // institución (Padre/Estudiante) — un Super Admin de plataforma
+    // (Fase 33, sin institución) cae en /plataforma, nunca acá.
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Spinner className="h-8 w-8 text-brand-turquoise-600" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="border-b border-gray-200 bg-white">

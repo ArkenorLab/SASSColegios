@@ -48,12 +48,20 @@ def _set_session_cookie(response: Response, session_id: str, remember_me: bool) 
 
 
 async def _to_user_public(user: User) -> UserPublic:
+    # `user.institution` es `None` solo para un Super Admin de plataforma
+    # (Fase 33, rol SUPERADMIN) — cualquier otra cuenta siempre tiene
+    # institución.
+    institution = (
+        await InstitutionBrandingPublic.from_model(user.institution)
+        if user.institution is not None
+        else None
+    )
     return UserPublic(
         id=user.id,
         email=user.email,
         role=user.role.name,
         must_change_password=user.must_change_password,
-        institution=await InstitutionBrandingPublic.from_model(user.institution),
+        institution=institution,
     )
 
 
@@ -76,6 +84,8 @@ async def login(
         )
     except auth_service.AccountLockedError as exc:
         raise HTTPException(status.HTTP_423_LOCKED, str(exc)) from exc
+    except auth_service.InstitutionSuspendedError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
     except auth_service.AuthError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
 

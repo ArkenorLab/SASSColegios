@@ -48,6 +48,25 @@ async def get_current_active_user(user: User = Depends(get_current_user)) -> Use
     return user
 
 
+def require_institution_id(user: User) -> int:
+    """Estrecha `User.institution_id` (`int | None`, Fase 33) a `int`.
+
+    Nullable solo existe para el Super Admin de plataforma (rol
+    SUPERADMIN, sin institución) — y ese rol solo tiene el permiso
+    `platform:manage` (ver `app.services.roles`), nunca uno de dominio
+    (`students:read`, `payments:write`, etc.). Cualquier `user` que ya
+    pasó `require_permission(<código de dominio>)` para llegar a este
+    punto es, por construcción, una cuenta de institución (Director/
+    Docente/Padre/Estudiante) y siempre tiene `institution_id`. El
+    `assert` deja esa garantía explícita en vez de solo asumirla — si
+    algún día un rol de dominio le diera `platform:manage` por error,
+    esto revienta ruidosamente en vez de filtrar datos con
+    `institution_id=None` en silencio.
+    """
+    assert user.institution_id is not None, "Endpoint de dominio sin institution_id."
+    return user.institution_id
+
+
 def require_permission(code: str) -> Callable[..., Coroutine[None, None, User]]:
     """Dependencia RBAC: exige que el rol del usuario tenga el permiso `code`.
 

@@ -14,7 +14,15 @@ class User(Base, TimestampMixin):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id"))
+    # Nullable a propósito (Fase 33): la única cuenta sin institución es un
+    # Super Admin de plataforma (rol SUPERADMIN, ver `app.services.roles`) —
+    # nunca una cuenta de institución (Director/Docente/Padre/Estudiante)
+    # sin asignar. `require_permission` no depende de `institution_id`
+    # (evalúa el permiso del rol contra la base, ver `role_has_permission`),
+    # así que un Super Admin puede autenticarse sin romper ningún endpoint
+    # existente — simplemente no tiene permisos de dominio de ninguna
+    # institución, solo `platform:manage`.
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"))
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"))
@@ -28,4 +36,4 @@ class User(Base, TimestampMixin):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     role: Mapped[Role] = relationship()
-    institution: Mapped[Institution] = relationship()
+    institution: Mapped[Institution | None] = relationship()

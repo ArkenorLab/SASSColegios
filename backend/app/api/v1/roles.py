@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import roles as roles_repo
@@ -20,7 +20,7 @@ async def list_roles(
     user: User = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> list[RolePublic]:
-    roles = await roles_repo.list_all(db, user.institution_id)
+    roles = await roles_repo.list_all(db, require_institution_id(user))
     return [RolePublic.from_model(r) for r in roles]
 
 
@@ -32,7 +32,7 @@ async def update_role_permissions(
     user: User = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> RolePublic:
-    role = await roles_repo.get_by_id(db, role_id, user.institution_id)
+    role = await roles_repo.get_by_id(db, role_id, require_institution_id(user))
     if role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Rol no encontrado.")
 

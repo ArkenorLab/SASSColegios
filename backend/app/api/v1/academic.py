@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import academic as academic_repo
@@ -35,7 +35,7 @@ async def create_academic_year(
 ) -> AcademicYearPublic:
     try:
         academic_year = await academic_service.create_academic_year(
-            db, institution_id=user.institution_id, fields=payload.model_dump()
+            db, institution_id=require_institution_id(user), fields=payload.model_dump()
         )
     except academic_service.DuplicateAcademicYearError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
@@ -46,7 +46,7 @@ async def create_academic_year(
 async def list_academic_years(
     user: User = Depends(require_permission("academic:read")), db: AsyncSession = Depends(get_db)
 ) -> list[AcademicYearPublic]:
-    years = await academic_repo.list_academic_years(db, user.institution_id)
+    years = await academic_repo.list_academic_years(db, require_institution_id(user))
     return [AcademicYearPublic.from_model(y) for y in years]
 
 
@@ -56,7 +56,7 @@ async def set_current_academic_year(
     user: User = Depends(require_permission("academic:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AcademicYearPublic:
-    academic_year = await academic_repo.get_academic_year(db, user.institution_id, year_id)
+    academic_year = await academic_repo.get_academic_year(db, require_institution_id(user), year_id)
     if academic_year is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Año académico no encontrado.")
     academic_year = await academic_service.set_current_academic_year(
@@ -76,7 +76,7 @@ async def create_period(
     user: User = Depends(require_permission("academic:write")),
     db: AsyncSession = Depends(get_db),
 ) -> AcademicPeriodPublic:
-    academic_year = await academic_repo.get_academic_year(db, user.institution_id, year_id)
+    academic_year = await academic_repo.get_academic_year(db, require_institution_id(user), year_id)
     if academic_year is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Año académico no encontrado.")
     period = await academic_service.create_period(
@@ -91,7 +91,7 @@ async def list_periods(
     user: User = Depends(require_permission("academic:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[AcademicPeriodPublic]:
-    academic_year = await academic_repo.get_academic_year(db, user.institution_id, year_id)
+    academic_year = await academic_repo.get_academic_year(db, require_institution_id(user), year_id)
     if academic_year is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Año académico no encontrado.")
     periods = await academic_repo.list_periods(db, year_id)
@@ -106,7 +106,7 @@ async def create_grade(
 ) -> GradePublic:
     try:
         grade = await academic_service.create_grade(
-            db, institution_id=user.institution_id, fields=payload.model_dump()
+            db, institution_id=require_institution_id(user), fields=payload.model_dump()
         )
     except academic_service.DuplicateGradeError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
@@ -117,7 +117,7 @@ async def create_grade(
 async def list_grades(
     user: User = Depends(require_permission("academic:read")), db: AsyncSession = Depends(get_db)
 ) -> list[GradePublic]:
-    grades = await academic_repo.list_grades(db, user.institution_id)
+    grades = await academic_repo.list_grades(db, require_institution_id(user))
     return [GradePublic.from_model(g) for g in grades]
 
 
@@ -128,7 +128,7 @@ async def update_grade(
     user: User = Depends(require_permission("academic:write")),
     db: AsyncSession = Depends(get_db),
 ) -> GradePublic:
-    grade = await academic_repo.get_grade(db, user.institution_id, grade_id)
+    grade = await academic_repo.get_grade(db, require_institution_id(user), grade_id)
     if grade is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Grado no encontrado.")
     grade = await academic_service.update_grade(
@@ -143,11 +143,11 @@ async def create_course(
     user: User = Depends(require_permission("academic:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CoursePublic:
-    grade = await academic_repo.get_grade(db, user.institution_id, payload.grade_id)
+    grade = await academic_repo.get_grade(db, require_institution_id(user), payload.grade_id)
     if grade is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Grado no encontrado.")
     academic_year = await academic_repo.get_academic_year(
-        db, user.institution_id, payload.academic_year_id
+        db, require_institution_id(user), payload.academic_year_id
     )
     if academic_year is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Año académico no encontrado.")
@@ -172,7 +172,10 @@ async def list_courses(
     db: AsyncSession = Depends(get_db),
 ) -> list[CoursePublic]:
     courses = await academic_repo.list_courses(
-        db, institution_id=user.institution_id, academic_year_id=academic_year_id, grade_id=grade_id
+        db,
+        institution_id=require_institution_id(user),
+        academic_year_id=academic_year_id,
+        grade_id=grade_id,
     )
     return [CoursePublic.from_model(c) for c in courses]
 
@@ -184,7 +187,7 @@ async def update_course(
     user: User = Depends(require_permission("academic:write")),
     db: AsyncSession = Depends(get_db),
 ) -> CoursePublic:
-    course = await academic_repo.get_course(db, user.institution_id, course_id)
+    course = await academic_repo.get_course(db, require_institution_id(user), course_id)
     if course is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Curso no encontrado.")
     course = await academic_service.update_course(
@@ -202,7 +205,7 @@ async def create_document_type(
     db: AsyncSession = Depends(get_db),
 ) -> DocumentTypePublic:
     document_type = await academic_service.create_document_type(
-        db, institution_id=user.institution_id, fields=payload.model_dump()
+        db, institution_id=require_institution_id(user), fields=payload.model_dump()
     )
     return DocumentTypePublic.from_model(document_type)
 
@@ -211,7 +214,7 @@ async def create_document_type(
 async def list_document_types(
     user: User = Depends(require_permission("academic:read")), db: AsyncSession = Depends(get_db)
 ) -> list[DocumentTypePublic]:
-    document_types = await academic_repo.list_document_types(db, user.institution_id)
+    document_types = await academic_repo.list_document_types(db, require_institution_id(user))
     return [DocumentTypePublic.from_model(d) for d in document_types]
 
 
@@ -222,7 +225,9 @@ async def update_document_type(
     user: User = Depends(require_permission("academic:write")),
     db: AsyncSession = Depends(get_db),
 ) -> DocumentTypePublic:
-    document_type = await academic_repo.get_document_type(db, user.institution_id, document_type_id)
+    document_type = await academic_repo.get_document_type(
+        db, require_institution_id(user), document_type_id
+    )
     if document_type is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Tipo de documento no encontrado.")
     document_type = await academic_service.update_document_type(

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.core.tokens import verify_token
 from app.db.enums import MediaType
 from app.db.models import Album, User
@@ -33,7 +33,7 @@ async def create_album(
 ) -> AlbumPublic:
     album = await gallery_service.create_album(
         db,
-        institution_id=user.institution_id,
+        institution_id=require_institution_id(user),
         actor=user,
         ip_address=_client_ip(request),
         fields=payload.model_dump(),
@@ -51,7 +51,7 @@ async def list_albums(
 
 
 async def _get_album_or_404(db: AsyncSession, user: User, album_id: int) -> Album:
-    album = await gallery_repo.get_by_id(db, user.institution_id, album_id)
+    album = await gallery_repo.get_by_id(db, require_institution_id(user), album_id)
     if album is None or not await user_can_view_album(db, user, album):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Álbum no encontrado.")
     return album

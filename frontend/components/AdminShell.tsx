@@ -46,6 +46,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   const { institution } = state.user;
 
+  if (!institution) {
+    // No debería pasar nunca: AdminShell es solo para cuentas de
+    // institución (Director/Docente) — un Super Admin de plataforma
+    // (Fase 33, sin institución) cae en /plataforma, nunca acá.
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Spinner className="h-8 w-8 text-brand-turquoise-600" />
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen">
       <aside

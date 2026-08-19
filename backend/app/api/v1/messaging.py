@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.models import Conversation, User
 from app.db.session import get_db
 from app.repositories import messaging as messaging_repo
@@ -46,9 +46,13 @@ async def list_conversations(
     # Un DIRECTOR ve todas las conversaciones de la institución (sección 4
     # del requerimiento: "con todos los padres"); un PADRE solo la suya.
     if user.role.name == "PADRE":
-        conversations = await messaging_repo.list_for_padre(db, user.institution_id, user.id)
+        conversations = await messaging_repo.list_for_padre(
+            db, require_institution_id(user), user.id
+        )
     else:
-        conversations = await messaging_repo.list_all_for_institution(db, user.institution_id)
+        conversations = await messaging_repo.list_all_for_institution(
+            db, require_institution_id(user)
+        )
 
     result = []
     for conversation in conversations:
@@ -60,7 +64,7 @@ async def list_conversations(
 async def _get_conversation_or_404(
     db: AsyncSession, user: User, conversation_id: int
 ) -> Conversation:
-    conversation = await messaging_repo.get_by_id(db, user.institution_id, conversation_id)
+    conversation = await messaging_repo.get_by_id(db, require_institution_id(user), conversation_id)
     if conversation is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversación no encontrada.")
 

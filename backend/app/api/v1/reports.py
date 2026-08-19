@@ -11,7 +11,7 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.core.tokens import verify_token
 from app.db.models import User
 from app.db.session import get_db
@@ -45,11 +45,13 @@ async def upload_report(
     user: User = Depends(require_permission("reports:write")),
     db: AsyncSession = Depends(get_db),
 ) -> ReportPublic:
-    student = await students_repo.get_by_id(db, user.institution_id, student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
-    academic_year = await academic_repo.get_academic_year(db, user.institution_id, academic_year_id)
+    academic_year = await academic_repo.get_academic_year(
+        db, require_institution_id(user), academic_year_id
+    )
     if academic_year is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Año académico no encontrado.")
 
@@ -81,7 +83,7 @@ async def get_report_download_url(
     user: User = Depends(require_permission("reports:read")),
     db: AsyncSession = Depends(get_db),
 ) -> ReportDownloadResponse:
-    report = await reports_repo.get_by_id(db, user.institution_id, report_id)
+    report = await reports_repo.get_by_id(db, require_institution_id(user), report_id)
     if report is None or not await user_can_view_report(db, user, report):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Boletín no encontrado.")
 

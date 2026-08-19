@@ -3,7 +3,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import users as users_repo
@@ -28,7 +28,7 @@ async def invite_staff_user(
     try:
         await users_service.invite_staff_user(
             db,
-            institution_id=user.institution_id,
+            institution_id=require_institution_id(user),
             email=payload.email,
             role_name=payload.role_name,
             actor=user,
@@ -49,7 +49,9 @@ async def list_users(
     user: User = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> UserPage:
-    users, total = await users_repo.search(db, user.institution_id, page=page, page_size=page_size)
+    users, total = await users_repo.search(
+        db, require_institution_id(user), page=page, page_size=page_size
+    )
     pages = math.ceil(total / page_size) if total else 0
     return UserPage(
         items=[UserPublic.from_model(u) for u in users],

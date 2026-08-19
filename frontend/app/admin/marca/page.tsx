@@ -43,7 +43,10 @@ function validate(form: FormState): string | null {
 export default function MarcaPage() {
   const state = useCurrentUser();
 
-  if (state.status !== "ready") {
+  if (state.status !== "ready" || !state.user.institution) {
+    // `!state.user.institution` no debería pasar nunca acá (esta pantalla
+    // es solo para Director, siempre con institución) — un Super Admin de
+    // plataforma (Fase 33) cae en /plataforma, nunca en /admin/marca.
     return (
       <AdminShell>
         <div className="flex justify-center py-8">

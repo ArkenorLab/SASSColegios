@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.enums import EventStatus
 from app.db.models import User
 from app.db.session import get_db
@@ -26,7 +26,7 @@ async def create_event(
 ) -> EventPublic:
     event = await events_service.create_event(
         db,
-        institution_id=user.institution_id,
+        institution_id=require_institution_id(user),
         actor=user,
         ip_address=_client_ip(request),
         fields=payload.model_dump(),
@@ -50,7 +50,7 @@ async def get_event(
     user: User = Depends(require_permission("events:read")),
     db: AsyncSession = Depends(get_db),
 ) -> EventPublic:
-    event = await events_repo.get_by_id(db, user.institution_id, event_id)
+    event = await events_repo.get_by_id(db, require_institution_id(user), event_id)
     if event is None or not await user_can_view_event(db, user, event):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Evento no encontrado.")
     return EventPublic.from_model(event)
@@ -64,7 +64,7 @@ async def update_event(
     user: User = Depends(require_permission("events:write")),
     db: AsyncSession = Depends(get_db),
 ) -> EventPublic:
-    event = await events_repo.get_by_id(db, user.institution_id, event_id)
+    event = await events_repo.get_by_id(db, require_institution_id(user), event_id)
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Evento no encontrado.")
 
@@ -86,7 +86,7 @@ async def change_event_status(
     user: User = Depends(require_permission("events:write")),
     db: AsyncSession = Depends(get_db),
 ) -> EventPublic:
-    event = await events_repo.get_by_id(db, user.institution_id, event_id)
+    event = await events_repo.get_by_id(db, require_institution_id(user), event_id)
     if event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Evento no encontrado.")
 

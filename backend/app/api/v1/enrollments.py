@@ -3,7 +3,7 @@ import math
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_permission
+from app.core.deps import require_institution_id, require_permission
 from app.db.enums import EnrollmentStatus
 from app.db.models import User
 from app.db.session import get_db
@@ -37,11 +37,11 @@ async def create_enrollment(
     user: User = Depends(require_permission("enrollments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> EnrollmentPublic:
-    student = await students_repo.get_by_id(db, user.institution_id, payload.student_id)
+    student = await students_repo.get_by_id(db, require_institution_id(user), payload.student_id)
     if student is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
 
-    course = await academic_repo.get_course(db, user.institution_id, payload.course_id)
+    course = await academic_repo.get_course(db, require_institution_id(user), payload.course_id)
     if course is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Curso no encontrado.")
 
@@ -82,7 +82,7 @@ async def list_enrollments(
 
     enrollments, total = await enrollments_repo.search(
         db,
-        institution_id=user.institution_id,
+        institution_id=require_institution_id(user),
         guardian_id=guardian_id,
         academic_year_id=academic_year_id,
         course_id=course_id,
@@ -104,7 +104,7 @@ async def get_enrollment(
     user: User = Depends(require_permission("enrollments:read")),
     db: AsyncSession = Depends(get_db),
 ) -> EnrollmentPublic:
-    enrollment = await enrollments_repo.get_by_id(db, user.institution_id, enrollment_id)
+    enrollment = await enrollments_repo.get_by_id(db, require_institution_id(user), enrollment_id)
     if enrollment is None or not await user_can_view_enrollment(db, user, enrollment):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Matrícula no encontrada.")
     return EnrollmentPublic.from_model(enrollment)
@@ -118,7 +118,7 @@ async def change_enrollment_status(
     user: User = Depends(require_permission("enrollments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> EnrollmentPublic:
-    enrollment = await enrollments_repo.get_by_id(db, user.institution_id, enrollment_id)
+    enrollment = await enrollments_repo.get_by_id(db, require_institution_id(user), enrollment_id)
     if enrollment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Matrícula no encontrada.")
 
@@ -142,7 +142,7 @@ async def list_enrollment_documents(
     user: User = Depends(require_permission("enrollments:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[EnrollmentDocumentPublic]:
-    enrollment = await enrollments_repo.get_by_id(db, user.institution_id, enrollment_id)
+    enrollment = await enrollments_repo.get_by_id(db, require_institution_id(user), enrollment_id)
     if enrollment is None or not await user_can_view_enrollment(db, user, enrollment):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Matrícula no encontrada.")
 
@@ -161,7 +161,7 @@ async def update_enrollment_document_status(
     user: User = Depends(require_permission("enrollments:write")),
     db: AsyncSession = Depends(get_db),
 ) -> EnrollmentDocumentPublic:
-    enrollment = await enrollments_repo.get_by_id(db, user.institution_id, enrollment_id)
+    enrollment = await enrollments_repo.get_by_id(db, require_institution_id(user), enrollment_id)
     if enrollment is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Matrícula no encontrada.")
 

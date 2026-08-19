@@ -6,6 +6,11 @@ class InstitutionType(str, enum.Enum):
     COLEGIO = "COLEGIO"
 
 
+class InstitutionStatus(str, enum.Enum):
+    ACTIVA = "ACTIVA"
+    SUSPENDIDA = "SUSPENDIDA"
+
+
 class BillingMode(str, enum.Enum):
     PRIVADA = "PRIVADA"
     PUBLICA = "PUBLICA"

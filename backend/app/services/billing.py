@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.deps import require_institution_id
 from app.db.enums import AdjustmentType, AuditResult, PaymentStatus, TuitionChargeStatus
 from app.db.models import DiscountSurcharge, Payment, PaymentConcept, Student, TuitionCharge, User
 from app.domain.billing import DEFAULT_GRACE_DAYS, summarize_charge
@@ -87,7 +88,7 @@ async def register_payment(
     if charge.status == TuitionChargeStatus.ANULADA:
         raise ChargeClosedError("Esta mensualidad está anulada, no se le pueden registrar pagos.")
 
-    grace_days = await get_grace_days(db, actor.institution_id)
+    grace_days = await get_grace_days(db, require_institution_id(actor))
     summary = summarize_charge(charge, grace_days=grace_days)
     if amount > summary.balance:
         raise OverpaymentError(f"El monto excede el saldo pendiente ({summary.balance}).")
@@ -137,7 +138,7 @@ async def void_payment(
     payment.void_reason = reason
     payment.voided_at = datetime.now(UTC)
 
-    grace_days = await get_grace_days(db, actor.institution_id)
+    grace_days = await get_grace_days(db, require_institution_id(actor))
     charge.status = summarize_charge(charge, grace_days=grace_days).status
 
     await record_audit_event(
@@ -177,7 +178,7 @@ async def add_adjustment(
     charge.adjustments.append(adjustment)
     await db.flush()
 
-    grace_days = await get_grace_days(db, actor.institution_id)
+    grace_days = await get_grace_days(db, require_institution_id(actor))
     charge.status = summarize_charge(charge, grace_days=grace_days).status
 
     await record_audit_event(

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import hash_password, verify_password
 from app.core.sessions import create_session, delete_all_sessions, delete_session
 from app.core.tokens import generate_token, verify_token
-from app.db.enums import AuditResult, UserStatus
+from app.db.enums import AuditResult, InstitutionStatus, UserStatus
 from app.db.models import User
 from app.infrastructure.email import get_email_sender
 from app.repositories import users as users_repo
@@ -25,6 +25,10 @@ class AuthError(Exception):
 
 
 class AccountLockedError(AuthError):
+    pass
+
+
+class InstitutionSuspendedError(AuthError):
     pass
 
 
@@ -52,6 +56,31 @@ async def authenticate(
             extra={"reason": "cuenta_bloqueada"},
         )
         raise AccountLockedError("Cuenta bloqueada temporalmente por múltiples intentos fallidos.")
+
+    # Institución suspendida (Fase 33 — Super Admin de plataforma): se
+    # revisa antes de validar la contraseña, mismo criterio que el bloqueo
+    # de cuenta de arriba (el estado de la cuenta/institución se resuelve
+    # antes que las credenciales). Un Super Admin no tiene institución
+    # (`user.institution is None`), así que nunca cae en esta rama.
+    if (
+        user is not None
+        and user.institution is not None
+        and user.institution.status == (InstitutionStatus.SUSPENDIDA)
+    ):
+        await record_audit_event(
+            db,
+            user_id=user.id,
+            institution_id=user.institution_id,
+            action="login",
+            resource_type="user",
+            resource_id=user.id,
+            ip_address=ip_address,
+            result=AuditResult.FALLO,
+            extra={"reason": "institucion_suspendida"},
+        )
+        raise InstitutionSuspendedError(
+            "Esta institución está suspendida. Contacta al administrador de la plataforma."
+        )
 
     valid = (
         user is not None
@@ -107,7 +136,7 @@ async def logout(
     *,
     session_id: str,
     user_id: int,
-    institution_id: int,
+    institution_id: int | None,
     ip_address: str | None,
 ) -> None:
     await delete_session(redis, session_id, user_id=user_id)

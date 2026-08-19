@@ -51,6 +51,34 @@ async def create_user(
         return user
 
 
+async def create_superadmin_user(*, password: str) -> User:
+    """Igual que `create_user` pero para el rol SUPERADMIN de plataforma
+
+    (Fase 33) — sin institución, a propósito (ver `app.services.roles.
+    seed_platform_role`). Asume que `scripts.seed` ya corrió ese seed
+    global al menos una vez.
+    """
+    async with db_session.AsyncSessionLocal() as session:
+        role = (
+            await session.execute(
+                select(Role).where(Role.name == "SUPERADMIN", Role.institution_id.is_(None))
+            )
+        ).scalar_one()
+
+        user = User(
+            institution_id=None,
+            email=f"test-superadmin-{secrets.token_hex(8)}@example.internal",
+            password_hash=hash_password(password),
+            role_id=role.id,
+            status=UserStatus.ACTIVO,
+            must_change_password=False,
+        )
+        session.add(user)
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+
 async def login(client: AsyncClient, user: User, password: str) -> None:
     response = await client.post(
         "/api/v1/auth/login", json={"email": user.email, "password": password}

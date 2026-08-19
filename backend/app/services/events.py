@@ -2,6 +2,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.deps import require_institution_id
 from app.db.enums import AuditResult, EventStatus, EventVisibility
 from app.db.models import Event, EventCourse, User
 from app.domain.events import can_transition
@@ -105,7 +106,7 @@ async def list_visible_events(
     por evento (ver `user_can_view_event` para el chequeo de un solo
     recurso).
     """
-    events = await events_repo.list_for_institution(db, user.institution_id, status=status)
+    events = await events_repo.list_for_institution(db, require_institution_id(user), status=status)
 
     if user.role.name != "PADRE":
         return events
