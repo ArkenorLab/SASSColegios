@@ -22,7 +22,9 @@ endpoints de auth y de descarga de archivos.
 | POST | `/api/v1/auth/activate-staff-account` | Equivalente a `/activate-account` para cuentas de personal (Director/Docente) invitadas o creadas por `/institutions/signup` — mismo principio, token con salt distinto. | — |
 | POST | `/api/v1/institutions/signup` | Alta de una institución nueva (SaaS, Fase 24): crea la `Institution` y activa por el mismo flujo de arriba al primer Director. `400` si el identificador (slug) tiene formato inválido, `409` si el slug o el correo del Director ya existen. | — |
 | GET | `/api/v1/institutions/by-slug/{slug}` | Marca pública de una institución (nombre/logo/color/acento) para mostrarla antes de autenticar en `/g/{slug}/login`. `404` si no existe. | — |
-| PATCH | `/api/v1/institutions/me` | Actualiza (parcialmente) la marca de la propia institución del actor — `logo_url`/`primary_color`/`accent_color` (Fase 26). Siempre usa `institution_id` de la sesión, nunca un ID de la URL. `422` si un color no es hex de 6 dígitos o el logo no es http(s). | `settings:manage` |
+| PATCH | `/api/v1/institutions/me` | Actualiza (parcialmente) la marca de la propia institución del actor — `logo_url`/`primary_color`/`accent_color` (Fase 26). Siempre usa `institution_id` de la sesión, nunca un ID de la URL. `422` si un color no es hex de 6 dígitos o el logo no es http(s). Incluir `logo_url` limpia un logo subido (Fase 29), si había uno. | `settings:manage` |
+| POST | `/api/v1/institutions/me/logo` | Sube un logo real (Fase 29, multipart) — JPG/PNG hasta 2MB, validado por magic bytes real. Reemplaza cualquier `logo_url` pegada a mano. `400` si el contenido no es una imagen válida o supera el tamaño. | `settings:manage` |
+| GET | `/api/v1/institutions/logo/download/{token}` | Descarga el logo subido vía URL firmada de corta duración — pública a propósito (sin sesión), para que se pueda mostrar en pantallas sin autenticar. `404` si el token es inválido/venció o el archivo no existe. | — |
 
 Autenticación: cookie `session_id` (httpOnly, `Secure` fuera de desarrollo,
 `SameSite=Lax`) respaldada por una sesión opaca en Redis — nunca JWT en el

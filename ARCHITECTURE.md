@@ -137,23 +137,28 @@ plataforma que distintas guarderías/colegios puedan usar, cada una con
 sus propios datos aislados. La Fase 24 resuelve los dos gaps más directos:
 
 - ~~Branding hardcodeado~~ — **resuelto**. `Institution` tiene `slug`
-  (único, usado en la URL), `logo_url` (URL externa pegada, no un
-  upload — no existe mecanismo de archivo público sin firma en este
-  proyecto, ver `FileStorage`/`SECURITY.md`), `primary_color` y
-  `accent_color` (Fase 26 — un segundo hex para que el ítem activo del
+  (único, usado en la URL), `logo_url`/`logo_storage_key`, `primary_color`
+  y `accent_color` (Fase 26 — un segundo hex para que el ítem activo del
   menú de `AdminShell` siga contrastando cuando `primary_color` ya pinta
   el fondo del sidebar completo). `UserPublic`/`GET /auth/me` incluyen
   la marca de la institución del usuario, así que `AdminShell`/
   `PortalShell`/`Logo` se "tematizan" solos apenas resuelven la sesión —
   sin llamada nueva. Desde la Fase 26, el propio Director edita esos
-  tres campos cuando quiera vía `PATCH /api/v1/institutions/me`
+  campos cuando quiera vía `PATCH /api/v1/institutions/me`
   (`/admin/marca`) — antes solo se podían cargar una vez, en el momento
   del alta. Personalización deliberadamente acotada a dos colores (no la
   paleta turquí/amarillo/rojo completa) y solo `/login` tiene variante
   con marca antes de autenticar (`/g/{slug}/login`) — `activar-cuenta`/
   `recuperar-contrasena`/etc. siguen genéricas (sus tokens ya cargan
   `institution_id`, funcionan igual, solo no se ven personalizadas
-  todavía).
+  todavía). ~~Logo solo por URL externa pegada~~ — **resuelto en la
+  Fase 29**: `POST /api/v1/institutions/me/logo` sube un archivo real
+  reusando la misma infraestructura de `FileStorage`/URLs firmadas que
+  ya sirven boletines/galería (`GET /institutions/logo/download/{token}`,
+  pública a propósito para que se vea en pantallas sin autenticar) — la
+  premisa original de que hacía falta "un mecanismo de archivo público
+  sin firma" no era necesaria: alcanza con regenerar la URL firmada en
+  cada respuesta, igual que ya hacen los boletines.
 - ~~Sin onboarding~~ — **resuelto**. `POST /api/v1/institutions/signup`
   (público) crea la `Institution`, clona su propio catálogo de 4 roles
   (`Role` es por institución desde la Fase 25, ver más abajo) y reusa el

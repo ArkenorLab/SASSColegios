@@ -748,6 +748,104 @@ quedó exactamente como antes de la prueba (sidebar turquí de siempre).
 
 ### Sigue pendiente después de la Fase 26
 
-- Los mismos de siempre: hardening de `authorization.py`, upload real de
-  logo, más de un color personalizable más allá de primario/acento, E2E
-  de Playwright committeado, paginación de eventos/mensajería/galería.
+- ~~Upload real de logo~~ — **construido** en la Fase 29 (ver abajo).
+- Hardening de `authorization.py` (ver Fase 27, en una rama hermana),
+  más de un color personalizable más allá de primario/acento, E2E de
+  Playwright committeado (ver Fase 28, en una rama hermana), paginación
+  de eventos/mensajería/galería.
+
+## Fase 29 — Upload real de logo institucional
+
+Cierra el otro recorte de alcance explícito de la Fase 24: hasta ahora
+`logo_url` solo aceptaba una URL externa pegada a mano ("no existe
+mecanismo de archivo público sin firma en este proyecto", ver
+`FileStorage`/`SECURITY.md`). Esta fase agrega upload real reusando
+exactamente esa misma infraestructura de URLs firmadas que ya sirven
+boletines/galería — no hizo falta inventar ningún mecanismo de archivo
+público nuevo, la premisa original de que "haría falta infraestructura
+nueva" no se sostuvo al mirar el código: alcanza con regenerar una URL
+firmada en cada respuesta, igual que ya hacen los boletines.
+
+Construido directamente sobre `feature/fase-26-ajustes-institucion` (no
+en una rama hermana como las Fases 27/28): toca los mismos archivos que
+la Fase 26 ya venía modificando (`Institution`, sus schemas/service/API,
+la pantalla `/admin/marca`), así que separarlo habría sumado conflictos
+de merge sin beneficio real.
+
+### Backend
+
+- `Institution` gana `logo_storage_key` (nullable) — la key de
+  `FileStorage` de un logo subido de verdad, independiente de `logo_url`
+  (que se mantiene como opción simple para quien ya tiene su logo en un
+  CDN propio). Nunca los dos conviven con sentido: cada `PATCH
+  /institutions/me` que incluya `logo_url` limpia `logo_storage_key`, y
+  cada subida nueva limpia `logo_url` — decisión explícita para no tener
+  que resolver ambigüedad sobre cuál gana.
+- `InstitutionBrandingPublic.from_model` pasa de síncrono a `async def`:
+  cuando hay `logo_storage_key`, genera una URL de descarga firmada al
+  vuelo (nunca se guarda, se regenera en cada respuesta) — mismo patrón
+  de corta duración que boletines/galería, nunca un path público directo
+  al archivo. Tocó actualizar los 4 call-sites reales (`get_branding_by_
+  slug`, `update_own_institution_branding`, el nuevo endpoint de upload,
+  y `_to_user_public` en `auth.py` — este último sin necesitar `db` como
+  parámetro nuevo, la URL firmada no requiere ninguna consulta).
+- `POST /api/v1/institutions/me/logo` (multipart) — mismo patrón que
+  `POST /albums/{id}/media`: contenido validado por magic bytes real
+  (nunca la extensión/`Content-Type` declarado), JPG/PNG hasta 2MB
+  (`validate_logo_file`, límite propio más chico que las fotos de
+  galería — un logo no necesita 15MB). Permiso `settings:manage`, mismo
+  que el resto de `/institutions/me`.
+- `GET /api/v1/institutions/logo/download/{token}` — pública a
+  propósito, sin sesión/cookie: el logo tiene que poder mostrarse en
+  pantallas públicas (landing, `/g/{slug}/login`) sin que el visitante
+  esté autenticado. La autorización ya se validó al emitir el token
+  (`settings:manage` del Director que subió el archivo).
+- Auditoría: `institution_logo_uploaded`, mismo patrón que el resto.
+- 7 tests nuevos en `test_institutions.py` (subir y descargar de
+  verdad — bytes exactos, `content-type` real —, subir reemplaza una
+  URL pegada, pegar una URL reemplaza un logo subido, rechazar contenido
+  inválido, rechazar archivo de más de 2MB, rechazar sin
+  `settings:manage`, y que quede en la auditoría). **199/199 tests de
+  backend pasando**, `ruff`/`black`/`mypy app` limpios.
+
+### Frontend
+
+- `/admin/marca` — el campo de logo ahora tiene un selector de archivo
+  (sube al instante, sin botón "Guardar" aparte) además del campo de
+  URL existente.
+- **Bug encontrado durante el desarrollo, corregido antes de probar en
+  navegador**: si se precargaba el campo de texto con `institution.
+  logo_url` tal cual, un logo subido (que ahora es una URL firmada
+  interna, no una URL externa) aparecía como texto confuso en ese campo
+  — y guardar solo un cambio de color habría reenviado esa URL interna
+  como si fuera "pegada a mano", con dos problemas: `422` porque no
+  empieza con `http(s)://`, o peor, si hubiera pasado la validación,
+  habría borrado el logo subido sin que el Director lo pidiera. Corregido
+  con un flag `logoUrlTouched`: el campo de URL arranca vacío cuando el
+  logo actual es uno subido, y el `PATCH` solo incluye `logo_url` si el
+  Director tocó ese campo a propósito — guardar un color nunca toca el
+  logo.
+
+### Validado en un navegador real
+
+Contra el stack completo en Docker, con la institución real Happy Face:
+login como Director → `/admin/marca` → campo de URL vacío al inicio →
+subir un PNG real con el selector de archivo → inspección de red
+confirma `POST /institutions/me/logo` con `200` real → tras el reload,
+el `<img>` real del sidebar de `/admin` apunta a `/api/v1/institutions/
+logo/download/...` (no la insignia con la letra "H") → esa URL
+descarga `200` con `content-type: image/png` y los bytes exactos
+**sin ninguna cookie de sesión** (confirmado con `curl` aparte, no solo
+en el navegador ya logueado) → volver a `/admin/marca` confirma el
+campo de URL vacío (no el token interno) → cambiar **solo** el color
+primario y guardar → tras el reload, el logo subido **sigue** en el
+sidebar (el caso que más importaba, exactamente el bug de arriba ya
+corregido) → limpieza: `PATCH` con `logo_url: null` restauró a Happy
+Face a su estado sin marca de antes de la prueba, confirmado por API.
+
+### Sigue pendiente después de la Fase 29
+
+- Hardening de `authorization.py` (Fase 27, rama hermana sin mergear
+  todavía), E2E de Playwright committeado (Fase 28, ídem), más de un
+  color personalizable más allá de primario/acento, paginación de
+  eventos/mensajería/galería.
