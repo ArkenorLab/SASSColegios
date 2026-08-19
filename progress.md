@@ -1035,3 +1035,88 @@ a `develop`, el panorama real es:
   cada fase individual quedaron desactualizadas entre sí porque las
   tres ramas se escribieron en paralelo sin verse; esta nota final es
   la que vale.
+
+## Fase 30 — Matricular estudiante y acudiente en un solo paso
+
+Pedido directo del cliente, de usabilidad: matricular un estudiante
+nuevo sin acudiente todavía registrado obligaba a tres viajes separados
+— crear estudiante en `/admin/estudiantes/nuevo`, crear acudiente en
+`/admin/acudientes/nuevo`, volver a la ficha del estudiante a
+vincularlos — antes de siquiera poder llegar a `/admin/matriculas/nuevo`
+a matricular. Incómodo porque en la práctica estudiante y acudiente casi
+siempre se dan de alta juntos, nunca por separado.
+
+### Qué se construyó
+
+Solo frontend — ningún endpoint nuevo, la pantalla ahora orquesta en
+secuencia los mismos tres que ya existían (`POST /students`, `POST
+/guardians`, `POST /students/{id}/guardians`) antes de `POST
+/enrollments`, todos ya con sus propios anti-IDOR/validaciones.
+
+- `/admin/matriculas/nuevo` rediseñada como un único formulario con tres
+  bloques — Estudiante, Acudiente, Matrícula — en vez de una sola
+  pregunta ("¿qué estudiante?"):
+  - **Estudiante**: "Ya existe" (buscador, como antes) o "Nuevo" (los
+    mismos campos que `/admin/estudiantes/nuevo`, inline).
+  - **Acudiente**: "Vincular después" (comportamiento de siempre, el
+    caso de un estudiante que ya tiene acudientes), "Ya existe"
+    (buscador + parentesco) o "Nuevo" (los mismos campos que
+    `/admin/acudientes/nuevo`, inline, + parentesco).
+  - **Matrícula**: año académico y curso, igual que antes.
+- Al enviar: crea lo que haga falta (estudiante y/o acudiente), los
+  vincula si corresponde, y recién ahí crea la matrícula — un solo clic,
+  no cuatro pantallas.
+- **Manejo de fallas parciales**: si algo falla a mitad de camino (ej.
+  el acudiente ya existe con ese documento y el backend lo rechaza con
+  `409`), el mensaje de error deja explícito qué ya quedó creado y da un
+  link directo a la ficha del estudiante para continuar manualmente
+  desde ahí — nunca se pierde el trabajo ya confirmado ni se deja a la
+  Directora sin saber qué pasó.
+- **Bug de paginación heredado, corregido de encargo**: el `<select>`
+  de estudiante de esta pantalla nunca se migró a `StudentPicker` en la
+  Fase 23 (se migró en boletines/certificados/cartera, esta se quedó
+  afuera por descuido) — con 500+ estudiantes, la mayoría no aparecían
+  en el desplegable. Corregido de paso al reconstruir la pantalla.
+- `GuardianPicker` (nuevo, `frontend/components/`) — mismo patrón que
+  `StudentPicker` (buscador con debounce contra `GET /guardians?q=...`),
+  para el modo "acudiente ya existe".
+
+### Validado en un navegador real
+
+Contra el stack completo en Docker: estudiante nuevo + acudiente nuevo
+en el mismo envío → confirmado con `GET /students/{id}/guardians` que
+el vínculo quedó real (parentesco correcto, no solo la pantalla
+redirigiendo) → matrícula creada y visible tras un reload. Repetido con
+estudiante y acudiente **existentes** vía los buscadores, confirmando
+que ese camino (el que ya funcionaba) sigue intacto. `lint`/
+`type-check` limpios; el `build` de producción se corrió contra el
+mismo contenedor que tiene `next dev` corriendo y corrompió el caché de
+Turbopack de una ruta (`/admin/matriculas/nuevo` quedó sirviendo la
+versión vieja hasta reiniciar el contenedor) — anotado para no repetir:
+de acá en adelante, validar con `lint`/`type-check` alcanza, `build` de
+producción no se corre más contra un contenedor con `dev` activo.
+
+Nuevo spec E2E committeado, `frontend/e2e/matricula-wizard.spec.ts`
+(mismo patrón que la Fase 28): estudiante y acudiente nuevos, matrícula
+creada, vínculo confirmado contra el backend real, persistencia
+confirmada tras un reload. **8/8 tests de Playwright pasando** (los 7 de
+la Fase 28 + este).
+
+### Hallazgo colateral, no corregido (bajo impacto)
+
+Durante esta validación apareció en los logs del backend un
+`IntegrityError` real (`UniqueViolationError` en `message_reads`) en
+`mark_conversation_read` — misma familia de bug que el de la Fase 28
+(dos llamadas casi simultáneas al montar `/portal/mensajes`, otra vez
+React StrictMode en dev), pero benigno: el frontend ya ignora el error
+de esa llamada (`.catch(() => {})`) y no hay impacto visible para el
+acudiente. Documentado para una futura fase de hardening de mensajería,
+no corregido ahora por estar fuera del pedido de esta fase.
+
+### Sigue pendiente después de la Fase 30
+
+- Los mismos de siempre: más de un color personalizable, paginación de
+  eventos/mensajería/galería, cobertura E2E de roles/usuarios/auditoría/
+  certificados/marca.
+- Hallazgo colateral de `mark_conversation_read` (ver arriba), sin
+  corregir.
