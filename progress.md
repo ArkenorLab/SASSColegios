@@ -1183,3 +1183,53 @@ original los marca como "futuro"), sistema de notificaciones de negocio,
 `must_change_password` sin ningún flujo que lo active, configuración
 institucional sin endpoint API, y todo lo de infraestructura de
 producción (despliegue real, monitoreo externo, CI de E2E).
+
+## Fase 32 — `useCurrentUser()` compartido entre pantallas
+
+Sigue con el inventario de la Fase 31. Cierra el pendiente más antiguo
+de la lista, arrastrado sin resolver desde la Fase 18: `AdminShell`/
+`PortalShell` y cada página que también usa `useCurrentUser()` (ej.
+`/admin/marca`, `/admin/mensajeria/{id}`, `/portal/mensajes`) hacían
+cada una su propio `GET /api/v1/auth/me`, sin caché ni estado
+compartido entre ellas.
+
+### Qué se construyó
+
+- `lib/useCurrentUser.tsx` (renombrado desde `.ts`: ahora tiene JSX) —
+  gana `CurrentUserProvider`, un contexto de React que hace el fetch
+  una sola vez. `useCurrentUser()` mantiene exactamente la misma firma
+  y forma de retorno de siempre (`{status, user}`), así que **ninguno**
+  de los 6 archivos que ya lo consumían necesitó cambios — internamente
+  ahora lee del contexto si hay un `CurrentUserProvider` ancestro, o
+  sigue haciendo su propio fetch si no lo hay (para no romper páginas
+  como `/cambiar-contrasena`, alcanzable tanto por Director como por
+  Acudiente, fuera de los árboles `/admin` y `/portal`).
+- `app/admin/layout.tsx` y `app/portal/layout.tsx` (nuevos) — envuelven
+  esas dos rutas con `CurrentUserProvider`. No existía ningún layout
+  propio para `/admin`/`/portal` antes de esto (solo el `layout.tsx`
+  raíz), así que esto es una capa nueva en el árbol de Next.js, no una
+  modificación de una existente.
+
+### Validado en un navegador real
+
+Contra el stack completo en Docker, contando llamadas de red reales a
+`/api/v1/auth/me` con Playwright (no asumiendo por el código): en
+`/admin/marca` (el caso con más duplicación real — `AdminShell` y la
+propia página, ambos usando el hook) pasó de **6 llamadas** a **2**
+antes/después del fix — las 2 restantes son el doble-montaje de efectos
+de React StrictMode en dev (mismo mecanismo de siempre, no un problema
+nuevo), no dos sitios de fetch independientes. `/cambiar-contrasena` y
+`/portal` (un solo punto de llamada cada uno, nada que deduplicar) se
+mantuvieron exactamente iguales en ambas corridas — confirma que el
+fallback para páginas fuera de `/admin`/`/portal` sigue funcionando sin
+cambios. `lint`/`type-check` limpios, los 8 tests de Playwright
+(Fases 28 y 30) siguen pasando sin cambios.
+
+### Sigue pendiente después de la Fase 32
+
+El resto del inventario de la Fase 31, sin tocar: más de un color
+personalizable, paginación de eventos/mensajería/galería, cobertura E2E
+de roles/usuarios/auditoría/certificados/marca, Portal Docente/Portal
+Estudiante, sistema de notificaciones de negocio, `must_change_password`
+sin flujo que lo active, configuración institucional sin endpoint,
+infraestructura de producción.
