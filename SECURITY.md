@@ -103,13 +103,13 @@ de producción real.
 - **Pendiente, sin fase asignada**: configuración institucional vía API
   (hoy solo existe por acceso directo a la base) — ver la nota en API.md,
   sección "Grupos de endpoints planeados".
-- **Pendiente, hallazgo de bajo impacto (Fase 30)**: `mark_conversation_read`
-  puede lanzar una condición de carrera benigna similar a la de la Fase 28
-  (`IntegrityError` en `message_reads` bajo doble-montaje de React) — el
-  frontend ya ignora esa llamada específica (`.catch(() => {})`) así que
-  no hay impacto visible para el acudiente, pero conviene aplicarle el
-  mismo patrón de la Fase 28 (constraint + manejo explícito del conflicto)
-  en una futura fase de hardening de mensajería.
+- **Implementado (Fase 30)**: `mark_conversation_read` capturaba
+  `IntegrityError` sin manejarlo — misma condición de carrera que la de
+  la Fase 28, esta vez contra la primary key compuesta de `MessageRead`
+  (ya única por diseño, no hizo falta una migración nueva). Corregido con
+  el mismo patrón: se captura el conflicto y se descarta el intento en
+  vez de propagar un 500, porque el otro request concurrente ya logró el
+  mismo efecto.
 
 ### Incidente detectado en la Fase 5 (corregido antes de mergear)
 

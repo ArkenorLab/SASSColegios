@@ -1,6 +1,11 @@
+from datetime import UTC, datetime
+
 import pytest
 from httpx import AsyncClient
 
+from app.db import session as db_session
+from app.db.models import MessageRead
+from app.repositories import messaging as messaging_repo
 from tests.factories import create_user, login
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -110,6 +115,48 @@ async def test_mark_conversation_read_clears_unread_count(client: AsyncClient) -
         "unread_count"
     ]
     assert unread_after == 0
+
+
+async def test_mark_conversation_read_recovers_from_concurrent_duplicate(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regresión de un hallazgo de la Fase 30, misma familia que el bug de
+
+    mensajería de la Fase 28: dos requests casi simultáneos a "marcar como
+    leído" (el doble-montaje de efectos de React StrictMode en dev al
+    montar `/portal/mensajes`, o dos pestañas en producción) pueden
+    calcular el mismo conjunto de "no leídos" antes de que ninguno
+    confirme su `INSERT` — el segundo choca contra la primary key
+    compuesta de `MessageRead` (`message_id`, `user_id`).
+
+    Se fuerza el conflicto deterministamente en vez de depender de timing
+    real (mismo motivo que la Fase 28): se inserta directamente la fila
+    "ganadora" como si otro request ya la hubiera confirmado, y se
+    parchea `list_unread_message_ids` para que este request igual la vea
+    como "no leída" — exactamente el efecto observable de la carrera real,
+    sin pelear con el pool de conexiones async de SQLAlchemy.
+    """
+    padre = await create_user(password="Pass1234!", role_name="PADRE")
+    await login(client, padre, "Pass1234!")
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+    message_id = (
+        await client.post(
+            f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Hola"}
+        )
+    ).json()["id"]
+
+    async with db_session.AsyncSessionLocal() as session:
+        session.add(MessageRead(message_id=message_id, user_id=padre.id, read_at=datetime.now(UTC)))
+        await session.commit()
+
+    async def stale_unread_message_ids(db, conversation_id, user_id):
+        return [message_id]
+
+    monkeypatch.setattr(messaging_repo, "list_unread_message_ids", stale_unread_message_ids)
+
+    response = await client.post(f"/api/v1/conversations/{conversation_id}/read")
+
+    assert response.status_code == 204
 
 
 async def test_list_messages_paginated(client: AsyncClient) -> None:

@@ -99,7 +99,22 @@ async def mark_conversation_read(db: AsyncSession, *, conversation_id: int, user
     directamente — sin esto, `AsyncSessionLocal`/`get_db` haría rollback de
     los `MessageRead` al cerrar la sesión al final del request (mismo
     patrón que `billing_service.refresh_overdue_charges`).
+
+    Dos requests casi simultáneos (mismo síntoma que
+    `get_or_create_conversation_for_padre`, Fase 28: el doble-montaje de
+    efectos de React StrictMode en dev, o dos pestañas en producción)
+    pueden calcular el mismo conjunto de "no leídos" antes de que ninguno
+    confirme su INSERT — el segundo choca contra la primary key compuesta
+    de `MessageRead` (`message_id`, `user_id`), ya única por diseño. Se
+    descarta ese intento en vez de propagar un 500: el otro request ya
+    logró el mismo efecto (esos mensajes quedaron marcados como leídos), y
+    si alguno quedó afuera de la carrera, la próxima vez que se abra la
+    conversación se vuelve a intentar — es un recibo de lectura, no una
+    garantía transaccional estricta.
     """
     unread_ids = await messaging_repo.list_unread_message_ids(db, conversation_id, user_id)
-    await messaging_repo.mark_messages_read(db, unread_ids, user_id)
-    await db.commit()
+    try:
+        await messaging_repo.mark_messages_read(db, unread_ids, user_id)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
