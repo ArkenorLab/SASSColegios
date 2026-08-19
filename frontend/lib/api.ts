@@ -153,6 +153,15 @@ export function updateInstitutionBranding(payload: InstitutionBrandingUpdate) {
   });
 }
 
+export function uploadInstitutionLogo(file: File) {
+  const formData = new FormData();
+  formData.set("file", file);
+  return request<InstitutionBranding>("/api/v1/institutions/me/logo", {
+    method: "POST",
+    body: formData,
+  });
+}
+
 export function forgotPassword(email: string) {
   return request<{ message: string }>("/api/v1/auth/forgot-password", {
     method: "POST",
