@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, field_validator
 
 from app.db.models import Institution
+from app.infrastructure.storage import LOGO_DOWNLOAD_SALT, get_file_storage
 
 _HEX_COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -16,11 +17,23 @@ class InstitutionBrandingPublic(BaseModel):
     accent_color: str | None
 
     @classmethod
-    def from_model(cls, obj: Institution) -> "InstitutionBrandingPublic":
+    async def from_model(cls, obj: Institution) -> "InstitutionBrandingPublic":
+        logo_url = obj.logo_url
+        if obj.logo_storage_key:
+            # Un logo subido de verdad (Fase 29) le gana al `logo_url`
+            # pegado a mano — la URL se genera de nuevo en cada respuesta
+            # (nunca se guarda), mismo patrón de URL firmada de corta
+            # duración que boletines/galería, nunca un path público
+            # directo al archivo (ver SECURITY.md).
+            logo_url = await get_file_storage().generate_download_url(
+                key=obj.logo_storage_key,
+                download_path="/api/v1/institutions/logo/download",
+                salt=LOGO_DOWNLOAD_SALT,
+            )
         return cls(
             name=obj.name,
             slug=obj.slug,
-            logo_url=obj.logo_url,
+            logo_url=logo_url,
             primary_color=obj.primary_color,
             accent_color=obj.accent_color,
         )

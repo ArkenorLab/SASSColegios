@@ -6,6 +6,7 @@ from app.core.tokens import generate_token
 
 REPORT_DOWNLOAD_SALT = "report-download"
 MEDIA_DOWNLOAD_SALT = "media-download"
+LOGO_DOWNLOAD_SALT = "logo-download"
 DEFAULT_DOWNLOAD_URL_TTL_SECONDS = 600
 
 

@@ -1,5 +1,6 @@
 MAX_REPORT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_PHOTO_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB — fotos de galería, un poco más grandes
+MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB — un logo institucional, mucho más chico
 
 # "Números mágicos" de cada formato — se valida el contenido real del
 # archivo, nunca el Content-Type ni la extensión que declara el cliente
@@ -47,6 +48,20 @@ def validate_photo_file(content: bytes) -> str:
     galería "básica"), ver CHANGELOG.md.
     """
     _validate_size(content, MAX_PHOTO_SIZE_BYTES)
+    content_type = detect_content_type(content)
+    if content_type not in _PHOTO_CONTENT_TYPES:
+        raise InvalidFileError("Tipo de archivo no permitido (solo JPG o PNG).")
+    return content_type
+
+
+def validate_logo_file(content: bytes) -> str:
+    """Igual que `validate_photo_file` (JPG/PNG, mismo chequeo de magic
+
+    bytes) pero con un límite de tamaño propio, mucho más chico — un logo
+    institucional (Fase 29) no necesita el margen de 15MB de una foto de
+    galería.
+    """
+    _validate_size(content, MAX_LOGO_SIZE_BYTES)
     content_type = detect_content_type(content)
     if content_type not in _PHOTO_CONTENT_TYPES:
         raise InvalidFileError("Tipo de archivo no permitido (solo JPG o PNG).")

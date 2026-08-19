@@ -1,11 +1,14 @@
 import re
+import secrets
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tokens import generate_token
 from app.db.enums import AuditResult, BillingMode, InstitutionType
 from app.db.models import Institution, User
+from app.domain.files import InvalidFileError, validate_logo_file
 from app.infrastructure.email import get_email_sender
+from app.infrastructure.storage import get_file_storage
 from app.repositories import institutions as institutions_repo
 from app.repositories import roles as roles_repo
 from app.repositories import users as users_repo
@@ -105,7 +108,7 @@ async def get_branding_by_slug(db: AsyncSession, slug: str) -> InstitutionBrandi
     institution = await institutions_repo.get_by_slug(db, slug)
     if institution is None:
         return None
-    return InstitutionBrandingPublic.from_model(institution)
+    return await InstitutionBrandingPublic.from_model(institution)
 
 
 async def update_branding(
@@ -122,6 +125,11 @@ async def update_branding(
     updates = fields.model_dump(exclude_unset=True)
     for key, value in updates.items():
         setattr(institution, key, value)
+    if "logo_url" in updates:
+        # Pegar (o borrar) una URL a mano es una decisión explícita de no
+        # usar el logo subido (Fase 29) — nunca conviven los dos con
+        # sentido, ver el comentario en el modelo `Institution`.
+        institution.logo_storage_key = None
     await db.flush()
 
     await record_audit_event(
@@ -134,5 +142,47 @@ async def update_branding(
         ip_address=ip_address,
         result=AuditResult.EXITO,
         extra={"fields": sorted(updates)},
+    )
+    return institution
+
+
+class LogoUploadError(InstitutionServiceError):
+    pass
+
+
+async def upload_logo(
+    db: AsyncSession,
+    *,
+    institution_id: int,
+    content: bytes,
+    actor: User,
+    ip_address: str | None,
+) -> Institution:
+    institution = await institutions_repo.get_by_id(db, institution_id)
+    assert institution is not None, "institution_id viene de la sesión del actor, siempre existe."
+
+    try:
+        validate_logo_file(content)
+    except InvalidFileError as exc:
+        raise LogoUploadError(str(exc)) from exc
+
+    key = f"institutions/{institution.id}/logo/{secrets.token_hex(16)}"
+    await get_file_storage().save(key=key, content=content)
+
+    # Un logo subido de verdad reemplaza cualquier URL pegada a mano
+    # (nunca conviven los dos con sentido, ver el modelo `Institution`).
+    institution.logo_storage_key = key
+    institution.logo_url = None
+    await db.flush()
+
+    await record_audit_event(
+        db,
+        user_id=actor.id,
+        institution_id=institution.id,
+        action="institution_logo_uploaded",
+        resource_type="institution",
+        resource_id=institution.id,
+        ip_address=ip_address,
+        result=AuditResult.EXITO,
     )
     return institution

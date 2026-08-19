@@ -21,10 +21,15 @@ class Institution(Base, TimestampMixin):
         Enum(BillingMode, native_enum=False, length=32, create_constraint=True)
     )
     # Marca por tenant (Fase 24 — SaaS). `logo_url` es una URL externa
-    # pegada a mano, no un upload propio: no existe mecanismo de archivo
-    # público sin firma en este proyecto (ver FileStorage, siempre firma
-    # con expiración corta a propósito), construir uno es alcance futuro.
+    # pegada a mano (se mantiene como opción simple para quien ya tiene su
+    # logo en un CDN propio). `logo_storage_key` (Fase 29) es la key de
+    # `FileStorage` de un logo subido de verdad — cuando está presente,
+    # `InstitutionBrandingPublic.from_model` genera una URL de descarga
+    # firmada a partir de ella y le gana a `logo_url` (ver ese archivo);
+    # nunca los dos a la vez con sentido, cada `PATCH .../me` o subida
+    # nueva limpia el otro campo.
     logo_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    logo_storage_key: Mapped[str | None] = mapped_column(String(300), default=None)
     primary_color: Mapped[str | None] = mapped_column(String(7), default=None)
     # Acento decorativo independiente de `primary_color` (Fase 26) — usado
     # donde el color primario ya ocupa el fondo y un segundo tono hace

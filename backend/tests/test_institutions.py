@@ -281,3 +281,110 @@ async def test_branding_update_recorded_in_audit_log(client: AsyncClient) -> Non
     assert log_response.status_code == 200
     entries = log_response.json()["items"]
     assert any(e["resource_type"] == "institution" for e in entries)
+
+
+def _fake_png(marker: bytes = b"logo-institucional") -> bytes:
+    return b"\x89PNG\r\n\x1a\n" + marker
+
+
+async def test_director_uploads_and_downloads_real_logo(client: AsyncClient) -> None:
+    await _as_director(client)
+
+    upload_response = await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", _fake_png(), "image/png")},
+    )
+
+    assert upload_response.status_code == 200, upload_response.text
+    body = upload_response.json()
+    assert body["logo_url"] is not None
+    assert body["logo_url"].startswith("/api/v1/institutions/logo/download/")
+
+    download_response = await client.get(body["logo_url"])
+    assert download_response.status_code == 200
+    assert download_response.headers["content-type"] == "image/png"
+    assert download_response.content == _fake_png()
+
+
+async def test_uploaded_logo_wins_over_pasted_url(client: AsyncClient) -> None:
+    await _as_director(client)
+    await client.patch(
+        "/api/v1/institutions/me", json={"logo_url": "https://example.internal/logo.png"}
+    )
+
+    upload_response = await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", _fake_png(), "image/png")},
+    )
+
+    assert upload_response.status_code == 200, upload_response.text
+    assert upload_response.json()["logo_url"].startswith("/api/v1/institutions/logo/download/")
+
+
+async def test_pasting_logo_url_clears_previously_uploaded_logo(client: AsyncClient) -> None:
+    await _as_director(client)
+    await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", _fake_png(), "image/png")},
+    )
+
+    patch_response = await client.patch(
+        "/api/v1/institutions/me", json={"logo_url": "https://example.internal/logo-nuevo.png"}
+    )
+
+    assert patch_response.status_code == 200, patch_response.text
+    assert patch_response.json()["logo_url"] == "https://example.internal/logo-nuevo.png"
+
+
+async def test_upload_logo_rejects_invalid_content(client: AsyncClient) -> None:
+    await _as_director(client)
+
+    response = await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("nota.txt", b"esto no es una imagen", "image/png")},
+    )
+
+    assert response.status_code == 400
+
+
+async def test_upload_logo_rejects_oversized_file(client: AsyncClient) -> None:
+    await _as_director(client)
+
+    oversized = _fake_png(b"x" * (2 * 1024 * 1024 + 1))
+    response = await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", oversized, "image/png")},
+    )
+
+    assert response.status_code == 400
+
+
+async def test_padre_cannot_upload_logo(client: AsyncClient) -> None:
+    padre = await create_user(password="Pass1234!", role_name="PADRE")
+    await login(client, padre, "Pass1234!")
+
+    response = await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", _fake_png(), "image/png")},
+    )
+
+    assert response.status_code == 403
+
+
+async def test_logo_upload_recorded_in_audit_log(client: AsyncClient) -> None:
+    await _as_director(client)
+
+    upload_response = await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", _fake_png(), "image/png")},
+    )
+    assert upload_response.status_code == 200, upload_response.text
+
+    log_response = await client.get(
+        "/api/v1/audit-logs",
+        params={"action": "institution_logo_uploaded", "page_size": 200},
+    )
+
+    assert log_response.status_code == 200
+    entries = log_response.json()["items"]
+    assert any(e["resource_type"] == "institution" for e in entries)
