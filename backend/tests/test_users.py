@@ -122,3 +122,56 @@ async def test_director_cannot_deactivate_own_account(client: AsyncClient) -> No
     response = await client.post(f"/api/v1/users/{director.id}/status", json={"status": "INACTIVO"})
 
     assert response.status_code == 400
+
+
+async def test_director_can_force_password_change(client: AsyncClient) -> None:
+    await _as_director(client)
+    docente = await create_user(password="Pass1234!", role_name="DOCENTE")
+
+    response = await client.post(f"/api/v1/users/{docente.id}/force-password-change")
+
+    assert response.status_code == 200
+    assert response.json()["must_change_password"] is True
+
+
+async def test_director_cannot_force_own_password_change(client: AsyncClient) -> None:
+    director = await create_user(password="Pass1234!", role_name="DIRECTOR")
+    await login(client, director, "Pass1234!")
+
+    response = await client.post(f"/api/v1/users/{director.id}/force-password-change")
+
+    assert response.status_code == 400
+
+
+async def test_forced_password_change_blocks_target_on_next_request(client: AsyncClient) -> None:
+    """Efecto real, no solo el campo en la respuesta: forzar la bandera
+
+    bloquea al Docente en su siguiente request autenticado (sin necesitar
+    loguearse de nuevo, ver el comentario en `services.users.
+    force_password_change`) hasta que cambie su contraseña de verdad.
+    """
+    await _as_director(client)
+    docente = await create_user(password="Pass1234!", role_name="DOCENTE")
+    await client.post(f"/api/v1/users/{docente.id}/force-password-change")
+
+    await login(client, docente, "Pass1234!")
+    blocked_response = await client.get("/api/v1/teacher-assignments/me")
+    assert blocked_response.status_code == 403
+
+    change_response = await client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "Pass1234!", "new_password": "NuevaClaveDocente123!"},
+    )
+    assert change_response.status_code == 200
+
+    # Cambiar la contraseña invalida todas las sesiones (comportamiento ya
+    # existente de `services.auth.change_password`) — hace falta loguearse
+    # de nuevo, esta vez con la contraseña nueva.
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        json={"email": docente.email, "password": "NuevaClaveDocente123!"},
+    )
+    assert login_response.status_code == 200
+
+    unblocked_response = await client.get("/api/v1/teacher-assignments/me")
+    assert unblocked_response.status_code == 200

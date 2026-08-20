@@ -80,3 +80,24 @@ async def change_user_status(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     return UserPublic.from_model(updated)
+
+
+@router.post("/{user_id}/force-password-change", response_model=UserPublic)
+async def force_password_change(
+    user_id: int,
+    request: Request,
+    user: User = Depends(require_permission("users:manage")),
+    db: AsyncSession = Depends(get_db),
+) -> UserPublic:
+    target_user = await users_repo.get_by_id_with_role(db, user_id)
+    if target_user is None or target_user.institution_id != user.institution_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Usuario no encontrado.")
+
+    try:
+        updated = await users_service.force_password_change(
+            db, user=target_user, actor=user, ip_address=_client_ip(request)
+        )
+    except users_service.SelfPasswordChangeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    return UserPublic.from_model(updated)

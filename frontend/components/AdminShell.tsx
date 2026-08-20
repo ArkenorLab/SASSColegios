@@ -26,6 +26,7 @@ const NAV_ITEMS = [
   { href: "/admin/roles", label: "Roles" },
   { href: "/admin/auditoria", label: "Auditoría" },
   { href: "/admin/marca", label: "Marca" },
+  { href: "/admin/configuracion", label: "Configuración" },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {

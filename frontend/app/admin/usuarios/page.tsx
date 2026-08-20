@@ -20,12 +20,14 @@ import {
 import {
   ApiError,
   changeUserStatus,
+  forceUserPasswordChange,
   inviteStaffUser,
   listUsers,
   type PageMeta,
   type StaffUserPublic,
   type UserStatus,
 } from "@/lib/api";
+import { useCurrentUser } from "@/lib/useCurrentUser";
 
 function InviteForm({ onInvited }: { onInvited: () => void }) {
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +81,7 @@ function InviteForm({ onInvited }: { onInvited: () => void }) {
 }
 
 export default function UsersPage() {
+  const currentUser = useCurrentUser();
   const [items, setItems] = useState<StaffUserPublic[] | null>(null);
   const [meta, setMeta] = useState<PageMeta | null>(null);
   const [page, setPage] = useState(1);
@@ -101,6 +104,15 @@ export default function UsersPage() {
       reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cambiar el estado.");
+    }
+  }
+
+  async function handleForcePasswordChange(id: number) {
+    try {
+      await forceUserPasswordChange(id);
+      reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo forzar el cambio de contraseña.");
     }
   }
 
@@ -139,21 +151,35 @@ export default function UsersPage() {
                     <Badge>{u.status}</Badge>
                   </Td>
                   <Td>
-                    {u.status === "ACTIVO" ? (
-                      <button
-                        className="text-xs text-brand-red-600 hover:underline"
-                        onClick={() => handleStatusChange(u.id, "INACTIVO")}
-                      >
-                        Desactivar
-                      </button>
-                    ) : (
-                      <button
-                        className="text-xs text-brand-turquoise-700 hover:underline"
-                        onClick={() => handleStatusChange(u.id, "ACTIVO")}
-                      >
-                        Reactivar
-                      </button>
-                    )}
+                    <div className="flex flex-col items-start gap-1">
+                      {u.status === "ACTIVO" ? (
+                        <button
+                          className="text-xs text-brand-red-600 hover:underline"
+                          onClick={() => handleStatusChange(u.id, "INACTIVO")}
+                        >
+                          Desactivar
+                        </button>
+                      ) : (
+                        <button
+                          className="text-xs text-brand-turquoise-700 hover:underline"
+                          onClick={() => handleStatusChange(u.id, "ACTIVO")}
+                        >
+                          Reactivar
+                        </button>
+                      )}
+                      {currentUser.status === "ready" && currentUser.user.id !== u.id && (
+                        u.must_change_password ? (
+                          <span className="text-xs text-gray-400">Cambio de contraseña pendiente</span>
+                        ) : (
+                          <button
+                            className="text-xs text-gray-600 hover:underline"
+                            onClick={() => handleForcePasswordChange(u.id)}
+                          >
+                            Forzar cambio de contraseña
+                          </button>
+                        )
+                      )}
+                    </div>
                   </Td>
                 </tr>
               ))}

@@ -39,6 +39,10 @@ class SelfStatusChangeError(UserServiceError):
     pass
 
 
+class SelfPasswordChangeError(UserServiceError):
+    pass
+
+
 async def invite_staff_user(
     db: AsyncSession,
     *,
@@ -138,5 +142,39 @@ async def change_user_status(
         ip_address=ip_address,
         result=AuditResult.EXITO,
         extra={"target": target.value},
+    )
+    return user
+
+
+async def force_password_change(
+    db: AsyncSession, *, user: User, actor: User, ip_address: str | None
+) -> User:
+    """Fuerza a que `user` deba cambiar su contraseña en su próximo request.
+
+    Nunca genera ni conoce una contraseña nueva — solo prende la bandera
+    que ya existe desde la Fase 4 (ver `app.core.deps.get_current_active_
+    user`); la persona sigue definiendo su propia contraseña, mismo
+    principio que el resto de los flujos de activación/recuperación.
+    Efecto inmediato sin invalidar la sesión: `get_current_user` recarga
+    el usuario desde la base en cada request (no confía en el blob de
+    Redis), así que esto aplica desde el siguiente request autenticado de
+    esa persona, sin necesitar loguearse de nuevo.
+    """
+    if user.id == actor.id:
+        raise SelfPasswordChangeError(
+            "No puedes forzarte el cambio de contraseña a vos mismo — "
+            "usa 'Cambiar contraseña' si querés cambiarla ahora."
+        )
+
+    user.must_change_password = True
+    await record_audit_event(
+        db,
+        user_id=actor.id,
+        institution_id=actor.institution_id,
+        action="user_password_change_forced",
+        resource_type="user",
+        resource_id=user.id,
+        ip_address=ip_address,
+        result=AuditResult.EXITO,
     )
     return user

@@ -5,8 +5,9 @@
 # correcciones de aislamiento multi-tenant (Fase 25) y autogestión
 # de marca por el propio Director (Fase 26)... hasta Super Admin de
 # plataforma (Fase 33), Materias/Profesores/Notas (Fase 34), marca
-# aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35) y
-# paginación de eventos/mensajería/galería (Fase 36)
+# aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35),
+# paginación de eventos/mensajería/galería (Fase 36) y forzar cambio de
+# contraseña + configuración institucional (Fase 37)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -1676,4 +1677,98 @@ inventario de la Fase 31 que seguía abierto.
 El resto del inventario de la Fase 31: Portal Estudiante, notificaciones
 de negocio, `must_change_password` sin flujo que lo active, configuración
 institucional sin endpoint, infraestructura de producción (despliegue
-real, monitoreo externo, CI de E2E).
+real, monitoreo externo, CI de E2E) — **los dos ítems bien acotados se
+resuelven en la Fase 37** (ver abajo); Portal Estudiante e infraestructura
+de producción necesitan alcance nuevo, no solo cerrar un hueco, así que
+quedan para decidir con el cliente.
+
+## Fase 37 — Forzar cambio de contraseña y configuración institucional (política de mora)
+
+Cierra los dos ítems del inventario de la Fase 31 que eran "cerrar un
+hueco ya existente" (campo/tabla/permiso ya armados, sin flujo real
+encima) — a diferencia de Portal Estudiante y notificaciones de negocio,
+que el propio `requerimientos.md` marca explícitamente como alcance
+futuro ("Preparado para implementar posteriormente" / "Portal estudiante
+futuro") y necesitan una decisión de producto nueva antes de construirse,
+no solo terminar algo a medias.
+
+### Forzar cambio de contraseña
+
+`must_change_password` existía desde la Fase 4 (el campo, el bloqueo en
+`get_current_active_user`, y la pantalla `/cambiar-contrasena`) pero nada
+en el sistema lo encendía nunca en una cuenta ya activa — solo se
+apagaba, al crear la cuenta o al cambiar la contraseña. Sin esto, un
+Director no tenía forma de reaccionar ante una contraseña de un Docente
+que sospecha comprometida.
+
+- `POST /api/v1/users/{id}/force-password-change` (nuevo, `users:manage`)
+  — mismo patrón exacto que `POST /users/{id}/status` (Fase 19): busca al
+  usuario en la propia institución, prohíbe forzárselo a sí mismo
+  (`SelfPasswordChangeError`, mismo criterio que `SelfStatusChangeError`),
+  prende la bandera, deja auditoría (`user_password_change_forced`).
+  Nunca genera ni conoce una contraseña nueva — la persona sigue
+  definiendo la suya, mismo principio que el resto de los flujos de
+  activación/recuperación.
+- **Efecto inmediato sin invalidar la sesión**: `get_current_user` ya
+  recargaba el usuario desde la base en cada request (no confiaba en el
+  blob de Redis) desde la Fase 4 — así que forzar la bandera aplica desde
+  el siguiente request autenticado de esa persona, sin desloguearla a la
+  fuerza primero. Confirmado con un test que fuerza la bandera, prueba
+  que el Docente queda bloqueado (`403`) en su siguiente request real, y
+  que cambiar su contraseña de verdad lo desbloquea.
+- `/admin/usuarios` — botón "Forzar cambio de contraseña" por fila
+  (oculto en la propia fila del actor, mismo criterio que el backend), que
+  pasa a mostrar "Cambio de contraseña pendiente" mientras la bandera
+  sigue encendida.
+- 3 tests nuevos en `test_users.py`.
+
+### Configuración institucional (política de mora)
+
+El modelo `Setting` (clave-valor, JSONB) existía desde la Fase 4 con un
+docstring que decía "ver `app.services.settings`" — un módulo que nunca
+se llegó a crear. Todo lo que tocaba `Setting` era de solo lectura
+(`settings_repo.get_value`, consumido únicamente por
+`billing.get_grace_days`) más una única escritura, la del propio
+`scripts/seed.py` al sembrar la institución. El permiso `settings:manage`
+ya existía sembrado y hasta se exigía en dos endpoints reales — pero
+ambos eran de marca (`PATCH /institutions/me`, logo), nunca de
+`Setting`: el permiso existía con el nombre correcto atado al feature
+equivocado.
+
+- `app/services/settings.py` (nuevo — el módulo que el docstring del
+  modelo ya prometía) — `get_mora_policy`/`update_mora_policy`. Expone
+  **solo** `grace_days`, el único campo que algún código lee de verdad
+  (`billing.get_grace_days`); `auto_block`/`blocked_actions` quedan fijos
+  en su default (`False`/`[]`), nunca editables — la decisión de negocio
+  aprobada (ver ARCHITECTURE.md) es mora con aviso + cartera, sin bloqueo
+  automático todavía, así que exponer un toggle para algo que ningún
+  código lee habría sido un control que miente sobre lo que hace.
+- `GET/PATCH /api/v1/settings/mora-policy` (nuevo router), bajo
+  `settings:manage` — la primera vez que ese permiso protege algo que
+  realmente es configuración, no marca.
+- `settings_repo` gana `set_value` (upsert) — antes solo tenía lectura.
+- `/admin/configuracion` (nuevo) — un campo, "Días de gracia antes de
+  mora", con su explicación de que hoy la mora solo avisa, no bloquea
+  nada. Nuevo ítem "Configuración" en el nav de `AdminShell`.
+- 6 tests nuevos en `test_settings.py` (default cuando nunca se
+  configuró, actualizar y que persista, rechazar negativo/irrazonablemente
+  grande, aislamiento por rol, auditoría).
+
+### Validado
+
+Script de Playwright ad-hoc (no committeado): Director fuerza el cambio
+de contraseña a un Docente invitado y activado de verdad en el mismo
+test (no la cuenta compartida del seed, para no romper otros specs que
+dependen de su contraseña) → el Docente cae en `/cambiar-contrasena` al
+intentar loguearse → editar y persistir `grace_days` en
+`/admin/configuracion`, confirmado tras un reload completo de página.
+**240/240 tests de backend pasando**, `ruff`/`black`/`mypy app` limpios
+(122 archivos). Los 10 tests de Playwright committeados (Fases 13/28/30/
+34/35) siguen pasando corridos en serie.
+
+### Sigue pendiente después de la Fase 37
+
+Portal Estudiante, notificaciones de negocio e infraestructura de
+producción — los tres necesitan una decisión de alcance con el cliente
+antes de construirse, no solo cerrar un hueco (ver el motivo de cada uno
+al principio de esta fase).

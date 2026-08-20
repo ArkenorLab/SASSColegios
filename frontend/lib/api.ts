@@ -1006,6 +1006,12 @@ export function changeUserStatus(id: number, status: UserStatus) {
   });
 }
 
+export function forceUserPasswordChange(id: number) {
+  return request<StaffUserPublic>(`/api/v1/users/${id}/force-password-change`, {
+    method: "POST",
+  });
+}
+
 export function listRoles() {
   return request<RolePublic[]>("/api/v1/roles");
 }
@@ -1133,4 +1139,27 @@ export function setScore(payload: {
 
 export function listStudentScores(studentId: number) {
   return request<SubjectScorePublic[]>(`/api/v1/students/${studentId}/scores`);
+}
+
+// ---------------------------------------------------------------------------
+// Configuración institucional (Fase 37)
+// ---------------------------------------------------------------------------
+
+export type MoraPolicy = {
+  grace_days: number;
+  // Fijos, no editables desde acá — la mora hoy solo genera aviso +
+  // cartera, sin bloqueo automático (decisión de negocio aprobada).
+  auto_block: boolean;
+  blocked_actions: string[];
+};
+
+export function getMoraPolicy() {
+  return request<MoraPolicy>("/api/v1/settings/mora-policy");
+}
+
+export function updateMoraPolicy(graceDays: number) {
+  return request<MoraPolicy>("/api/v1/settings/mora-policy", {
+    method: "PATCH",
+    body: JSON.stringify({ grace_days: graceDays }),
+  });
 }
