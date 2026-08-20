@@ -93,6 +93,18 @@ async def test_director_can_list_users(client: AsyncClient) -> None:
     assert response.json()["meta"]["total"] >= 1
 
 
+async def test_director_can_filter_users_by_role(client: AsyncClient) -> None:
+    await _as_director(client)
+    docente = await create_user(password="Pass1234!", role_name="DOCENTE")
+
+    response = await client.get("/api/v1/users", params={"role": "DOCENTE", "page_size": 100})
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert all(item["role"] == "DOCENTE" for item in items)
+    assert any(item["id"] == docente.id for item in items)
+
+
 async def test_director_can_deactivate_another_user(client: AsyncClient) -> None:
     await _as_director(client)
     docente = await create_user(password="Pass1234!", role_name="DOCENTE")

@@ -35,8 +35,17 @@ async def get_global_by_name(db: AsyncSession, name: str) -> Role | None:
     — hoy solo existe SUPERADMIN). Nunca usar esto para los 4 roles por
     institución: `Role.institution_id IS NULL` es justamente lo que los
     distingue de esos.
+
+    `permissions` precargado (mismo motivo que `get_by_name`):
+    `seed_platform_role` reasigna esta colección completa incluso cuando el
+    rol ya existía, y sin esto revienta con `MissingGreenlet` al re-correr
+    `scripts/seed.py` contra una base ya sembrada.
     """
-    stmt = select(Role).where(Role.name == name, Role.institution_id.is_(None))
+    stmt = (
+        select(Role)
+        .options(selectinload(Role.permissions))
+        .where(Role.name == name, Role.institution_id.is_(None))
+    )
     return (await db.execute(stmt)).scalar_one_or_none()
 
 

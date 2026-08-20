@@ -10,6 +10,7 @@ from app.api.v1 import (
     enrollments,
     events,
     gallery,
+    grading,
     guardians,
     institutions,
     messaging,
@@ -25,6 +26,7 @@ api_router.include_router(auth.router)
 api_router.include_router(students.router)
 api_router.include_router(guardians.router)
 api_router.include_router(academic.router)
+api_router.include_router(grading.router)
 api_router.include_router(enrollments.router)
 api_router.include_router(billing.router)
 api_router.include_router(reports.router)

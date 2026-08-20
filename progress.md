@@ -3,7 +3,8 @@
 # contraseña (Fase 21), Marca + Certificados (Fase 22), Paginación
 # real (Fase 23), SaaS: alta de instituciones + branding (Fase 24),
 # correcciones de aislamiento multi-tenant (Fase 25) y autogestión
-# de marca por el propio Director (Fase 26)
+# de marca por el propio Director (Fase 26)... hasta Super Admin de
+# plataforma (Fase 33) y Materias/Profesores/Notas (Fase 34)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -1233,3 +1234,220 @@ de roles/usuarios/auditoría/certificados/marca, Portal Docente/Portal
 Estudiante, sistema de notificaciones de negocio, `must_change_password`
 sin flujo que lo active, configuración institucional sin endpoint,
 infraestructura de producción.
+
+## Fase 33 — Super Admin de plataforma
+
+Pedido explícito del cliente: al ser un SaaS multi-tenant, hace falta un
+rol por encima de los Directores que gestione las instituciones mismas
+(altas, suspensión) y sus permisos globales — hasta ahora no existía
+ninguna cuenta con visión cross-tenant, ni siquiera de solo lectura.
+Antes de construir se resolvieron tres decisiones de arquitectura con el
+cliente (`AskUserQuestion`): el Super Admin es una **cuenta especial sin
+institución** (no una institución ficticia "plataforma"); su alcance
+inicial cubre **listar instituciones, suspender/activar una, y ver los
+Directores de cada una**; y las materias de un profesor (ver Fase 34)
+usan el modelo de **catálogo institucional**.
+
+### Backend
+
+- `User.institution_id` y `Role.institution_id` pasan a `int | None` —
+  nullable únicamente para el rol global `SUPERADMIN` (sin institución).
+  Cascada de ~94 errores de `mypy` resuelta con un helper reusable
+  (`require_institution_id(user) -> int` en `app/core/deps.py`, y su
+  equivalente `_require_role_institution_id` en `app/services/roles.py`
+  para `Role`) que estrecha el tipo con un `assert` explícito en vez de
+  asumirlo — documentado en el propio helper por qué SUPERADMIN es el
+  único caso nulo y por qué nunca llega a un endpoint de dominio.
+- `Institution.status` (`ACTIVA`/`SUSPENDIDA`) — login rechazado con
+  `403` si la institución del usuario está suspendida
+  (`InstitutionSuspendedError`).
+- Permiso nuevo `platform:manage`, exclusivo del rol global `SUPERADMIN`
+  — excluido a propósito del conjunto "todos los permisos" que
+  `seed_default_roles` le da a DIRECTOR (si no, cualquier institución
+  nueva le daría a su Director acceso a gestionar la plataforma
+  completa).
+- `GET /platform/institutions` (lista todas las instituciones + sus
+  Directores), `POST /platform/institutions/{id}/status` (suspender/
+  activar) — ambos exigen `platform:manage`.
+- `app/repositories/platform.py` — únicas consultas legítimamente
+  cross-tenant del sistema, documentadas como tal.
+- Dos bugs de `MissingGreenlet` encontrados y corregidos durante la
+  construcción (uno en el `Role` recién creado de
+  `seed_platform_role`, otro **preexistente y latente** en
+  `roles_repo.get_by_name`, que nunca precargaba `.permissions` — violaba
+  la propia garantía de idempotencia de `scripts/seed.py` desde antes de
+  esta fase, solo nunca se había vuelto a correr el seed dos veces contra
+  una institución ya sembrada hasta ahora).
+- 6 tests nuevos en `test_platform.py`. **209/209 tests de backend
+  pasando**, `ruff`/`black`/`mypy app` limpios (115 archivos).
+
+### Frontend
+
+- `/plataforma` (nuevo, con su propio `PlataformaShell`) — tabla de
+  instituciones con su estado y Directores, botón para suspender/
+  activar. `landingPathForRole` redirige `SUPERADMIN` acá tras el login.
+- `AdminShell`/`PortalShell` y `/admin/marca` — guardas defensivas para
+  `institution: null` (antes asumían que siempre existía).
+
+### Validado
+
+Backend probado con `pytest` + verificación manual vía `curl`/navegador
+del rechazo de login al suspender una institución. Usuario de muestra:
+`superadmin@happyface.internal` / `CambiarAhora123!`.
+
+### Sigue pendiente después de la Fase 33
+
+Todo lo del inventario de la Fase 31 que seguía sin tocar, más lo nuevo
+que esta fase deja explícito: el Super Admin hoy solo lista/suspende
+instituciones y ve Directores — no puede editarlos, no hay alta de
+Super Admins adicionales desde ningún flujo (a propósito, ver el
+comentario en `seed_platform_role`), y no hay pantalla de auditoría
+cross-tenant para sus propias acciones.
+
+## Fase 34 — Materias, asignación de profesores y notas (backend
+completo; frontend pendiente para mañana)
+
+Pedido explícito del cliente, en el mismo mensaje que motivó la Fase 33:
+que exista una sesión de Docente, que los profesores puedan tener uno o
+varios cursos y una o varias materias a cargo, y que puedan cargar las
+notas de sus estudiantes — más un usuario de muestra por cada rol
+(Super Admin, Director, Docente, Padre) para poder ver el flujo completo
+de punta a punta. El modelo de materias (catálogo institucional,
+decisión ya tomada en la Fase 33) es la base de esta fase.
+
+### Backend — completo y verificado
+
+- `Subject` (materia, catálogo por institución), `TeacherAssignment`
+  (un Docente asignado a una combinación curso+materia — un profesor
+  puede tener varias filas, una por cada curso/materia a su cargo) y
+  `Score` (nota estructurada de un estudiante en una materia+periodo,
+  `Numeric(5,2)`, escala 0-100 amplia a propósito para no asumir la
+  política de calificación de ninguna institución real) —
+  `backend/app/db/models/grading.py`, migración `e549fc129445`.
+- `app/services/authorization.user_can_grade` — primitiva anti-IDOR
+  nueva, siguiendo el mismo patrón que `user_can_view_student` (Fase 27):
+  verifica `institution_id` **primero**, antes de cualquier lógica de
+  rol — un DIRECTOR puede calificar cualquier curso+materia de su
+  institución, un DOCENTE solo dentro de sus propias asignaciones
+  (nunca por tener el rol en general). Se encontró y corrigió este mismo
+  gap en el primer borrador propio, antes de escribir ningún test.
+- `app/api/v1/grading.py` (nuevo router) — `POST/GET /subjects`,
+  `POST /teacher-assignments`, `GET /teacher-assignments/me` (un Docente
+  ve sus propias asignaciones sin necesitar permiso de dominio),
+  `GET /courses/{id}/subjects/{id}/roster` (libro de calificaciones de
+  un curso+materia+periodo, con la nota de cada estudiante si ya la
+  tiene), `POST /scores` (crear o editar, upsert), `GET
+  /students/{id}/scores` (boletín estructurado, protegido con
+  `user_can_view_student`, el mismo guardián que ya protege boletines/
+  cartera/matrículas — un Padre solo ve las notas de sus propios hijos).
+- Permisos nuevos `scores:read`/`scores:write` — DOCENTE recibe ambos,
+  PADRE solo `scores:read`; DIRECTOR los recibe automáticamente (recibe
+  siempre "todos los permisos existentes", sin tocar
+  `DEFAULT_ROLE_PERMISSIONS`).
+- `scripts/seed.py` — usuario Docente de muestra
+  (`docente@happyface.internal` / `CambiarAhora123!`) con una
+  `TeacherAssignment` real (Jardín A + Matemáticas) y una nota de
+  ejemplo ya cargada; el Guardian "Carlos Pérez", que desde la Fase 6
+  nunca había tenido cuenta de acceso propia, ahora recibe una
+  (`padre@happyface.internal` / `CambiarAhora123!`, vinculado vía
+  `Guardian.user_id`).
+- Mismo bug de `MissingGreenlet` de la Fase 33 encontrado por segunda
+  vez, en un lugar distinto: `roles_repo.get_global_by_name` (usado por
+  `seed_platform_role`) tampoco precargaba `.permissions` — apareció al
+  re-correr el seed contra una base que ya tenía el rol `SUPERADMIN`
+  creado. Corregido con el mismo `.options(selectinload(...))` que ya se
+  había aplicado a `get_by_name` en la Fase 33; confirmado corriendo
+  `scripts.seed` dos veces seguidas sin error.
+- `mypy app scripts` (121 archivos), `ruff`, `black` limpios.
+
+### Backend — completado al día siguiente: tests + endpoint admin de asignaciones
+
+- 11 tests nuevos en `test_grading.py` (crear/listar materias, nombre
+  duplicado, asignar Docente idempotente, rechazar rol no-Docente,
+  Docente lista sus propias asignaciones, Docente califica su propia
+  asignación y ve el roster, rechaza calificar una combinación no
+  asignada, rechaza calificar sin matrícula para el periodo, Director
+  califica cualquier asignación de su institución, Padre ve las notas de
+  su hijo pero no las de un estudiante no vinculado, listado admin por
+  institución). Un test más de anti-IDOR cross-institución para
+  `user_can_grade` en `test_authorization.py`, mismo patrón que el resto
+  de primitivas de la Fase 27.
+- **Bug real encontrado por el primer test, no solo del test**:
+  `grading_repo.get_teacher_assignment` no precargaba `.subject` —
+  el propio endpoint de creación lo usa para recargar la asignación
+  antes de responder, y sin el `selectinload` reventaba con
+  `MissingGreenlet` en cuanto `TeacherAssignmentPublic.from_model` leía
+  `obj.subject.name`. Corregido agregando la carga eager, igual que
+  `list_assignments_for_teacher` ya hacía.
+- `GET /teacher-assignments` (nuevo, `academic:read`) — vista
+  administrativa de todas las asignaciones de la institución
+  (opcionalmente filtrada por curso), con el email del Docente resuelto
+  vía `JOIN` a `User` (mismo patrón que el email del actor en
+  `AuditLog`, Fase 19) — sin este endpoint, el Director no tenía forma
+  de ver quién está asignado a qué desde la pantalla de administración.
+  `TeacherAssignmentPublic` gana el campo `teacher_email`.
+- `GET /users` gana un filtro `role` opcional (`app.repositories.users.
+  search`) — sin esto, el selector de Docentes de `/admin/materias`
+  dependía de que la cuenta cayera dentro de los primeros 100 usuarios
+  de la institución sin filtrar, algo que se rompía en la base de dev
+  real (miles de cuentas de prueba acumuladas de fases anteriores).
+- DOCENTE gana el permiso `academic:read` (antes solo lo tenían
+  DIRECTOR/PADRE) — sin él, un Docente no podía ni siquiera listar los
+  años académicos/periodos/cursos para elegir en qué periodo calificar.
+- **224/224 tests de backend pasando**, `ruff`/`black`/`mypy app`
+  limpios (119 archivos).
+
+### Frontend — completado
+
+- `frontend/lib/api.ts` — tipos y funciones para materias/asignaciones/
+  notas; `landingPathForRole` redirige `DOCENTE` a `/docente`
+  (antes caía en `/portal`, la vista de Acudiente).
+- `/admin/materias` (nuevo) — catálogo de materias (crear/listar) +
+  asignación de Docentes a curso+materia (selector de año→curso, materia,
+  Docente por email, tabla de asignaciones vigentes del curso elegido).
+- `components/DocenteShell.tsx` + `app/docente/layout.tsx` +
+  `app/docente/page.tsx` (nuevos) — portal Docente de una sola pantalla
+  ("Mis cursos"): elige una de sus asignaciones (curso+materia), año y
+  periodo, ve el roster de estudiantes matriculados con su nota actual
+  si ya la tiene, y la edita/guarda inline por fila.
+  `frontend/components/DocenteShell.tsx` sigue el mismo patrón visual de
+  header horizontal que `PortalShell` (no un sidebar como `AdminShell`:
+  un Docente no administra la institución).
+- `/portal/hijos/[id]` — nueva tarjeta "Notas" con el boletín estructurado
+  del hijo (`GET /students/{id}/scores`), junto a Matrícula/Cartera/
+  Boletines que ya existían.
+
+### Validado en un navegador real
+
+Flujo completo de punta a punta contra el stack en Docker (script de
+Playwright ad-hoc, no committeado, igual que el resto de fases): Director
+crea una materia nueva en `/admin/materias` → la asigna a
+`docente@happyface.internal` en Jardín A → login como ese Docente en
+`/docente` → elige la asignación nueva y el año/periodo → ve a "Juan
+Pérez" en el roster (matriculado en ese curso) → carga una nota con
+comentario → login como `padre@happyface.internal` → entra a su hijo
+vinculado → ve la nota nueva **y** la nota de muestra del seed
+(Matemáticas, cargada por `scripts/seed.py`) en la tarjeta "Notas" —
+las tres cuentas (Director, Docente, Padre) encadenadas en un solo flujo
+real, no cada una probada por separado.
+
+Dos hallazgos durante esta validación, ninguno un bug de esta fase:
+la base de dev tiene años académicos con `year` aleatorio (2000-9999)
+acumulados de correr `pytest` cientos de veces a lo largo de todo el
+proyecto (`tests.factories.create_academic_year`, documentado desde
+que se escribió), y al menos un año perdió su flag `is_current` en
+algún punto — cualquier pantalla que dependa de "el año actual" sin que
+el usuario lo elija a mano puede mostrar un año de prueba random en vez
+de 2026 en esta base de dev específica. No afecta a una institución real
+(nunca corre `pytest` contra sus propios datos), documentado acá para no
+sorprender a quien vuelva a validar manualmente en este mismo entorno.
+
+### Sigue pendiente después de la Fase 34
+
+- Sin spec E2E de Playwright committeado para este flujo (mismo patrón
+  de deuda que el resto de fases recientes).
+- El resto del inventario de la Fase 31 que seguía sin tocar (paginación
+  de eventos/mensajería/galería, Portal Estudiante, notificaciones de
+  negocio, etc.) sigue igual — **más de un color personalizable y
+  "mejorar el dashboard" se resuelven en la Fase 35** (ver abajo).
+

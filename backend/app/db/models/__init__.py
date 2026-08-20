@@ -9,6 +9,7 @@ from app.db.models.audit import AuditLog
 from app.db.models.billing import DiscountSurcharge, Payment, PaymentConcept, TuitionCharge
 from app.db.models.enrollment import DocumentType, Enrollment, EnrollmentDocument
 from app.db.models.events import Event, EventCourse
+from app.db.models.grading import Score, Subject, TeacherAssignment
 from app.db.models.institution import AcademicPeriod, AcademicYear, Course, Grade, Institution
 from app.db.models.media import Album, AlbumCourse, Media
 from app.db.models.messaging import Conversation, ConversationParticipant, Message, MessageRead
@@ -46,9 +47,12 @@ __all__ = [
     "Report",
     "Role",
     "RolePermission",
+    "Score",
     "Setting",
     "Student",
     "StudentGuardian",
+    "Subject",
+    "TeacherAssignment",
     "TuitionCharge",
     "User",
 ]

@@ -106,7 +106,9 @@ export function fetchCurrentUser() {
  */
 export function landingPathForRole(role: string): string {
   if (role === "SUPERADMIN") return "/plataforma";
-  return role === "DIRECTOR" ? "/admin" : "/portal";
+  if (role === "DIRECTOR") return "/admin";
+  if (role === "DOCENTE") return "/docente";
+  return "/portal";
 }
 
 // ---------------------------------------------------------------------------
@@ -985,7 +987,7 @@ export function inviteStaffUser(payload: { email: string; role_name: "DIRECTOR" 
   });
 }
 
-export function listUsers(params: { page?: number; page_size?: number } = {}) {
+export function listUsers(params: { page?: number; page_size?: number; role?: string } = {}) {
   return request<{ items: StaffUserPublic[]; meta: PageMeta }>(`/api/v1/users${qs(params)}`);
 }
 
@@ -1028,4 +1030,99 @@ export type AuditLogPublic = {
 
 export function listAuditLogs(params: { action?: string; resource_type?: string; page?: number; page_size?: number } = {}) {
   return request<{ items: AuditLogPublic[]; meta: PageMeta }>(`/api/v1/audit-logs${qs(params)}`);
+}
+
+// ---------------------------------------------------------------------------
+// Materias, asignación de profesores y notas (Fase 34)
+// ---------------------------------------------------------------------------
+
+export type SubjectPublic = { id: number; name: string; active: boolean };
+
+export type TeacherAssignmentPublic = {
+  id: number;
+  course_id: number;
+  subject_id: number;
+  subject_name: string;
+  teacher_user_id: number;
+  teacher_email: string;
+};
+
+export type ScorePublic = {
+  id: number;
+  student_id: number;
+  course_id: number;
+  subject_id: number;
+  academic_period_id: number;
+  value: string;
+  comments: string | null;
+};
+
+export type SubjectScorePublic = {
+  subject_id: number;
+  subject_name: string;
+  academic_period_id: number;
+  value: string;
+  comments: string | null;
+};
+
+export type RosterEntryPublic = {
+  student_id: number;
+  first_name: string;
+  last_name: string;
+  score: ScorePublic | null;
+};
+
+export function listSubjects() {
+  return request<SubjectPublic[]>("/api/v1/subjects");
+}
+
+export function createSubject(payload: { name: string }) {
+  return request<SubjectPublic>("/api/v1/subjects", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createTeacherAssignment(payload: {
+  course_id: number;
+  subject_id: number;
+  teacher_user_id: number;
+}) {
+  return request<TeacherAssignmentPublic>("/api/v1/teacher-assignments", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Vista administrativa: todas las asignaciones de la institución, opcionalmente por curso. */
+export function listTeacherAssignments(params: { course_id?: number } = {}) {
+  return request<TeacherAssignmentPublic[]>(`/api/v1/teacher-assignments${qs(params)}`);
+}
+
+/** Un Docente ve sus propias asignaciones (uno o varios cursos/materias a cargo). */
+export function listMyTeacherAssignments() {
+  return request<TeacherAssignmentPublic[]>("/api/v1/teacher-assignments/me");
+}
+
+export function getRoster(courseId: number, subjectId: number, academicPeriodId: number) {
+  return request<RosterEntryPublic[]>(
+    `/api/v1/courses/${courseId}/subjects/${subjectId}/roster${qs({ academic_period_id: academicPeriodId })}`,
+  );
+}
+
+export function setScore(payload: {
+  student_id: number;
+  subject_id: number;
+  academic_period_id: number;
+  value: string;
+  comments?: string | null;
+}) {
+  return request<ScorePublic>("/api/v1/scores", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listStudentScores(studentId: number) {
+  return request<SubjectScorePublic[]>(`/api/v1/students/${studentId}/scores`);
 }

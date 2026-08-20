@@ -14,6 +14,7 @@ from app.db.models import (
     TuitionCharge,
     User,
 )
+from app.repositories import grading as grading_repo
 from app.repositories import guardians as guardians_repo
 
 
@@ -196,3 +197,41 @@ async def user_can_view_album(db: AsyncSession, user: User, album: Album) -> boo
 
     course_ids = [c.course_id for c in album.courses]
     return await _guardian_has_child_in_courses(db, guardian.id, course_ids)
+
+
+async def user_can_grade(db: AsyncSession, user: User, *, course_id: int, subject_id: int) -> bool:
+    """Primitiva anti-IDOR de calificaciones (Fase 34).
+
+    Verifica `institution_id` por sí misma primero (mismo hardening que
+    `user_can_view_student`, Fase 27) — ni el curso ni la materia pueden
+    ser de otra institución, sin importar el rol. Recién después: DIRECTOR
+    puede calificar cualquier curso+materia de su institución; un DOCENTE
+    solo dentro de sus propias asignaciones (`TeacherAssignment`) — nunca
+    por tener el rol DOCENTE en general, mismo principio que
+    `user_can_view_student` con PADRE: el permiso RBAC (`scores:write`)
+    solo habilita la acción en general, la pertenencia real del recurso se
+    verifica acá.
+    """
+    # `user.institution_id` es `int | None` desde la Fase 33 (nullable solo
+    # para el rol global SUPERADMIN, sin institución) — DIRECTOR/DOCENTE
+    # siempre lo tienen. No se importa `require_institution_id` de
+    # `app.core.deps` para evitar un import circular (ese módulo ya
+    # importa `role_has_permission` de este archivo).
+    assert user.institution_id is not None, "Rol de institución sin institution_id."
+    institution_id = user.institution_id
+    subject = await grading_repo.get_subject_by_id(db, institution_id, subject_id)
+    if subject is None:
+        return False
+    course = await grading_repo.get_course_in_institution(db, institution_id, course_id)
+    if course is None:
+        return False
+
+    if user.role.name == "DIRECTOR":
+        return True
+    if user.role.name != "DOCENTE":
+        return False
+
+    assignment = await grading_repo.get_teacher_assignment(
+        db, course_id=course_id, subject_id=subject_id, teacher_user_id=user.id
+    )
+    return assignment is not None

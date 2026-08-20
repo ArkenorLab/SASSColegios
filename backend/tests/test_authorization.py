@@ -13,11 +13,12 @@ from app.repositories import roles as roles_repo
 from app.repositories import users as users_repo
 from app.services.authorization import (
     role_has_permission,
+    user_can_grade,
     user_can_view_album,
     user_can_view_event,
     user_can_view_student,
 )
-from tests.factories import create_user, login
+from tests.factories import create_academic_year, create_user, login
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -180,3 +181,40 @@ async def test_user_can_view_album_rejects_cross_institution_even_if_public(
         assert director_b is not None
 
         assert await user_can_view_album(session, director_b, album) is False
+
+
+async def test_user_can_grade_rejects_cross_institution(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    director_a = await create_user(password="Pass1234!", role_name="DIRECTOR")
+    await login(client, director_a, "Pass1234!")
+
+    year = await create_academic_year(client)
+    grade_response = await client.post(
+        "/api/v1/grades", json={"name": f"Grado-auth-{secrets.token_hex(4)}", "order": 1}
+    )
+    grade_id = grade_response.json()["id"]
+    course_response = await client.post(
+        "/api/v1/courses",
+        json={"grade_id": grade_id, "academic_year_id": year["id"], "name": "A", "capacity": 10},
+    )
+    course_id = course_response.json()["id"]
+    subject_response = await client.post(
+        "/api/v1/subjects", json={"name": f"Materia-auth-{secrets.token_hex(4)}"}
+    )
+    assert subject_response.status_code == 201, subject_response.text
+    subject_id = subject_response.json()["id"]
+
+    director_b_id = await _signup_second_institution_director(client, caplog)
+
+    async with db_session.AsyncSessionLocal() as session:
+        director_b = await users_repo.get_by_id_with_role(session, director_b_id)
+        assert director_b is not None
+
+        # Antes de este chequeo `institution_id` esto habría devuelto True:
+        # DIRECTOR califica "cualquier" curso+materia, sin filtrar por
+        # institución (mismo bug que el resto de las primitivas de arriba).
+        assert (
+            await user_can_grade(session, director_b, course_id=course_id, subject_id=subject_id)
+            is False
+        )

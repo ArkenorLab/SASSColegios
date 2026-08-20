@@ -21,9 +21,11 @@ import {
   listStudentCharges,
   listStudentEnrollments,
   listStudentReports,
+  listStudentScores,
   type EnrollmentPublic,
   type ReportPublic,
   type StudentPublic,
+  type SubjectScorePublic,
   type TuitionChargePublic,
 } from "@/lib/api";
 
@@ -65,6 +67,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
   const [enrollments, setEnrollments] = useState<EnrollmentPublic[]>([]);
   const [charges, setCharges] = useState<TuitionChargePublic[]>([]);
   const [reports, setReports] = useState<ReportPublic[]>([]);
+  const [scores, setScores] = useState<SubjectScorePublic[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,6 +77,7 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
     listStudentEnrollments(studentId).then(setEnrollments);
     listStudentCharges(studentId).then(setCharges);
     listStudentReports(studentId).then(setReports);
+    listStudentScores(studentId).then(setScores);
   }, [studentId]);
 
   if (error) {
@@ -151,6 +155,32 @@ export default function ChildDetailPage({ params }: { params: Promise<{ id: stri
                   <Td>
                     <Badge>{c.status}</Badge>
                   </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+
+      <Card className="mt-6">
+        <h2 className="font-semibold text-gray-900">Notas</h2>
+        {scores.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-500">Sin notas registradas todavía.</p>
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Materia</Th>
+                <Th>Nota</Th>
+                <Th>Comentario</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {scores.map((s) => (
+                <tr key={`${s.subject_id}-${s.academic_period_id}`}>
+                  <Td>{s.subject_name}</Td>
+                  <Td>{s.value}</Td>
+                  <Td>{s.comments ?? "—"}</Td>
                 </tr>
               ))}
             </tbody>

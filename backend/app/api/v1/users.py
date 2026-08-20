@@ -46,11 +46,12 @@ async def invite_staff_user(
 async def list_users(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    role: str | None = None,
     user: User = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> UserPage:
     users, total = await users_repo.search(
-        db, require_institution_id(user), page=page, page_size=page_size
+        db, require_institution_id(user), page=page, page_size=page_size, role_name=role
     )
     pages = math.ceil(total / page_size) if total else 0
     return UserPage(

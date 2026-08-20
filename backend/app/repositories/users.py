@@ -10,11 +10,18 @@ async def get_by_id(db: AsyncSession, user_id: int) -> User | None:
 
 
 async def search(
-    db: AsyncSession, institution_id: int, *, page: int, page_size: int
+    db: AsyncSession,
+    institution_id: int,
+    *,
+    page: int,
+    page_size: int,
+    role_name: str | None = None,
 ) -> tuple[list[User], int]:
     stmt = (
         select(User).options(selectinload(User.role)).where(User.institution_id == institution_id)
     )
+    if role_name is not None:
+        stmt = stmt.join(Role, Role.id == User.role_id).where(Role.name == role_name)
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
 
     stmt = stmt.order_by(User.id).offset((page - 1) * page_size).limit(page_size)

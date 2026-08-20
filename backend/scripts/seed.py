@@ -39,9 +39,12 @@ from app.db.models import (
     Payment,
     PaymentConcept,
     Permission,
+    Score,
     Setting,
     Student,
     StudentGuardian,
+    Subject,
+    TeacherAssignment,
     TuitionCharge,
     User,
 )
@@ -76,6 +79,8 @@ PERMISSIONS = [
     ("audit:read", "Consultar auditoría"),
     ("settings:manage", "Gestionar configuración institucional"),
     ("platform:manage", "Gestionar instituciones de la plataforma (Super Admin)"),
+    ("scores:read", "Consultar calificaciones de estudiantes"),
+    ("scores:write", "Registrar/editar calificaciones de estudiantes"),
 ]
 
 # Roles/permisos por rol: ver app.services.roles.DEFAULT_ROLE_PERMISSIONS
@@ -158,6 +163,24 @@ async def seed() -> None:
             session.add(director_user)
             await session.flush()
 
+        docente_role = await roles_repo.get_by_name(session, "DOCENTE", institution.id)
+        assert docente_role is not None
+
+        docente_user = (
+            await session.execute(select(User).where(User.email == "docente@happyface.internal"))
+        ).scalar_one_or_none()
+        if docente_user is None:
+            docente_user = User(
+                institution_id=institution.id,
+                email="docente@happyface.internal",
+                password_hash=hash_password("CambiarAhora123!"),
+                role_id=docente_role.id,
+                status=UserStatus.ACTIVO,
+                must_change_password=False,
+            )
+            session.add(docente_user)
+            await session.flush()
+
         academic_year = (
             await session.execute(select(AcademicYear).where(AcademicYear.year == 2026))
         ).scalar_one_or_none()
@@ -212,6 +235,33 @@ async def seed() -> None:
             session.add(course)
             await session.flush()
 
+        subject = (
+            await session.execute(select(Subject).where(Subject.name == "Matemáticas"))
+        ).scalar_one_or_none()
+        if subject is None:
+            subject = Subject(institution_id=institution.id, name="Matemáticas")
+            session.add(subject)
+            await session.flush()
+
+        teacher_assignment = (
+            await session.execute(
+                select(TeacherAssignment).where(
+                    TeacherAssignment.course_id == course.id,
+                    TeacherAssignment.subject_id == subject.id,
+                    TeacherAssignment.teacher_user_id == docente_user.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if teacher_assignment is None:
+            session.add(
+                TeacherAssignment(
+                    course_id=course.id,
+                    subject_id=subject.id,
+                    teacher_user_id=docente_user.id,
+                )
+            )
+            await session.flush()
+
         if (await session.execute(select(DocumentType))).scalars().first() is None:
             session.add_all(
                 [
@@ -264,6 +314,26 @@ async def seed() -> None:
             )
             session.add(guardian)
             await session.flush()
+
+        padre_role = await roles_repo.get_by_name(session, "PADRE", institution.id)
+        assert padre_role is not None
+
+        if guardian.user_id is None:
+            padre_user = (
+                await session.execute(select(User).where(User.email == "padre@happyface.internal"))
+            ).scalar_one_or_none()
+            if padre_user is None:
+                padre_user = User(
+                    institution_id=institution.id,
+                    email="padre@happyface.internal",
+                    password_hash=hash_password("CambiarAhora123!"),
+                    role_id=padre_role.id,
+                    status=UserStatus.ACTIVO,
+                    must_change_password=False,
+                )
+                session.add(padre_user)
+                await session.flush()
+            guardian.user_id = padre_user.id
 
         student = (
             await session.execute(select(Student).where(Student.doc_number == "1000999888"))
@@ -344,10 +414,47 @@ async def seed() -> None:
                 )
             )
 
+        first_period = (
+            (
+                await session.execute(
+                    select(AcademicPeriod)
+                    .where(AcademicPeriod.academic_year_id == academic_year.id)
+                    .order_by(AcademicPeriod.order)
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if first_period is not None:
+            score = (
+                await session.execute(
+                    select(Score).where(
+                        Score.student_id == student.id,
+                        Score.subject_id == subject.id,
+                        Score.academic_period_id == first_period.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if score is None:
+                session.add(
+                    Score(
+                        student_id=student.id,
+                        course_id=course.id,
+                        subject_id=subject.id,
+                        academic_period_id=first_period.id,
+                        value=Decimal("90.00"),
+                        comments="Buen desempeño en el primer periodo.",
+                        graded_by_user_id=docente_user.id,
+                    )
+                )
+
         await session.commit()
         print("Seed completado.")
         print(f"  Institución: {institution.name}")
+        print("  Super Admin: superadmin@happyface.internal / CambiarAhora123!")
         print("  Director: director@happyface.internal / CambiarAhora123!")
+        print("  Docente: docente@happyface.internal / CambiarAhora123!")
+        print("  Padre: padre@happyface.internal / CambiarAhora123!")
 
 
 if __name__ == "__main__":
