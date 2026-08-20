@@ -1,3 +1,4 @@
+import logging
 import secrets
 
 import pytest
@@ -191,6 +192,110 @@ async def test_invalid_media_download_token_returns_404(client: AsyncClient) -> 
     response = await client.get("/api/v1/media/download/not-a-real-token")
 
     assert response.status_code == 404
+
+
+async def test_estudiante_never_sees_solo_padres_but_sees_own_course_albums(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Mismo razonamiento que
+
+    `test_events.test_estudiante_never_sees_solo_padres_but_sees_own_
+    course_events`: `SOLO_PADRES` nunca es visible para un ESTUDIANTE
+    (Fase 38), sin importar su matrícula.
+    """
+    caplog.set_level(logging.INFO)
+    await _as_director(client)
+
+    year_id = (await create_academic_year(client))["id"]
+    grade_id = (
+        await client.post(
+            "/api/v1/grades", json={"name": f"Grado-gal-e-{secrets.token_hex(4)}", "order": 1}
+        )
+    ).json()["id"]
+    course_id = (
+        await client.post(
+            "/api/v1/courses",
+            json={"grade_id": grade_id, "academic_year_id": year_id, "name": "A", "capacity": 10},
+        )
+    ).json()["id"]
+    other_course_id = (
+        await client.post(
+            "/api/v1/courses",
+            json={"grade_id": grade_id, "academic_year_id": year_id, "name": "B", "capacity": 10},
+        )
+    ).json()["id"]
+
+    student_id = (
+        await client.post(
+            "/api/v1/students",
+            json={
+                "first_name": "Nico",
+                "last_name": "Tobar",
+                "birth_date": "2021-01-01",
+                "sex": "M",
+            },
+        )
+    ).json()["id"]
+    await client.post(
+        "/api/v1/enrollments",
+        json={"student_id": student_id, "academic_year_id": year_id, "course_id": course_id},
+    )
+
+    student_email = f"estudiante-gal-{secrets.token_hex(5)}@example.internal"
+    await client.patch(f"/api/v1/students/{student_id}", json={"email": student_email})
+    await client.post(f"/api/v1/students/{student_id}/create-account")
+    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
+    await client.post(
+        "/api/v1/auth/activate-student-account",
+        json={"token": token, "password": "ClaveEstudianteG123!"},
+    )
+
+    public_id = (
+        await client.post("/api/v1/albums", json={"name": "Público G", "privacy": "PUBLICO"})
+    ).json()["id"]
+    solo_padres_id = (
+        await client.post(
+            "/api/v1/albums", json={"name": "Solo padres G", "privacy": "SOLO_PADRES"}
+        )
+    ).json()["id"]
+    own_course_album_id = (
+        await client.post(
+            "/api/v1/albums",
+            json={
+                "name": "Curso propio G",
+                "privacy": "CURSOS_ESPECIFICOS",
+                "course_ids": [course_id],
+            },
+        )
+    ).json()["id"]
+    other_course_album_id = (
+        await client.post(
+            "/api/v1/albums",
+            json={
+                "name": "Otro curso G",
+                "privacy": "CURSOS_ESPECIFICOS",
+                "course_ids": [other_course_id],
+            },
+        )
+    ).json()["id"]
+
+    login_response = await client.post(
+        "/api/v1/auth/login", json={"email": student_email, "password": "ClaveEstudianteG123!"}
+    )
+    assert login_response.status_code == 200
+    assert login_response.json()["role"] == "ESTUDIANTE"
+
+    ids = {a["id"] for a in (await client.get("/api/v1/albums")).json()["items"]}
+    assert public_id in ids
+    assert own_course_album_id in ids
+    assert solo_padres_id not in ids
+    assert other_course_album_id not in ids
+
+    assert (await client.get(f"/api/v1/albums/{public_id}")).status_code == 200
+    assert (await client.get(f"/api/v1/albums/{own_course_album_id}")).status_code == 200
+    assert (await client.get(f"/api/v1/albums/{solo_padres_id}")).status_code == 404
+    assert (await client.get(f"/api/v1/albums/{other_course_album_id}")).status_code == 404
 
 
 async def test_padre_without_guardian_sees_only_public_albums(client: AsyncClient) -> None:

@@ -10,6 +10,7 @@ from app.domain.events import can_transition
 from app.repositories import enrollments as enrollments_repo
 from app.repositories import events as events_repo
 from app.repositories import guardians as guardians_repo
+from app.repositories import students as students_repo
 from app.services.audit import record_audit_event
 
 
@@ -129,12 +130,38 @@ async def _padre_visibility_filter(db: AsyncSession, user: User) -> ColumnElemen
     return or_(*conditions)
 
 
+async def _estudiante_visibility_filter(db: AsyncSession, user: User) -> ColumnElement[bool]:
+    """Mismo motivo que `_padre_visibility_filter`, pero con la regla
+
+    distinta de un ESTUDIANTE (Fase 38, ver `user_can_view_event`):
+    `SOLO_PADRES` nunca es visible, sin importar la matrícula.
+    """
+    student = await students_repo.get_by_user_id(db, user.id)
+    if student is None:
+        return Event.visibility == EventVisibility.PUBLICO
+
+    course_ids = await enrollments_repo.list_course_ids_for_student(db, student.id)
+    conditions = [Event.visibility == EventVisibility.PUBLICO]
+    if course_ids:
+        conditions.append(
+            and_(
+                Event.visibility == EventVisibility.CURSOS_ESPECIFICOS,
+                Event.id.in_(
+                    select(EventCourse.event_id).where(EventCourse.course_id.in_(course_ids))
+                ),
+            )
+        )
+    return or_(*conditions)
+
+
 async def list_visible_events(
     db: AsyncSession, *, user: User, status: EventStatus | None, page: int, page_size: int
 ) -> tuple[list[Event], int]:
-    visibility_filter = (
-        await _padre_visibility_filter(db, user) if user.role.name == "PADRE" else None
-    )
+    visibility_filter = None
+    if user.role.name == "PADRE":
+        visibility_filter = await _padre_visibility_filter(db, user)
+    elif user.role.name == "ESTUDIANTE":
+        visibility_filter = await _estudiante_visibility_filter(db, user)
     return await events_repo.list_for_institution(
         db,
         require_institution_id(user),

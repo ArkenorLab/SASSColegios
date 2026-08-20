@@ -17,6 +17,11 @@ async def get_by_id(db: AsyncSession, institution_id: int, student_id: int) -> S
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+async def get_by_user_id(db: AsyncSession, user_id: int) -> Student | None:
+    stmt = select(Student).where(Student.user_id == user_id, Student.deleted_at.is_(None))
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
 async def get_by_document(
     db: AsyncSession, institution_id: int, doc_type: str | None, doc_number: str | None
 ) -> Student | None:

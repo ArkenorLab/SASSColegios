@@ -16,6 +16,7 @@ from app.db.models import (
 )
 from app.repositories import grading as grading_repo
 from app.repositories import guardians as guardians_repo
+from app.repositories import students as students_repo
 
 
 async def role_has_permission(db: AsyncSession, role_id: int, code: str) -> bool:
@@ -57,6 +58,13 @@ async def user_can_view_student(db: AsyncSession, user: User, student: Student) 
     """
     if student.institution_id != user.institution_id:
         return False
+
+    if user.role.name == "ESTUDIANTE":
+        # Un estudiante logueado solo ve su propio registro — nunca "todos
+        # los estudiantes de la institución" como el resto del personal
+        # (Fase 38). Comparación directa contra `Student.user_id`, sin
+        # tabla intermedia (a diferencia de PADRE↔Guardian↔Student).
+        return student.user_id == user.id
 
     if user.role.name != "PADRE":
         return True
@@ -133,16 +141,43 @@ async def _guardian_has_child_in_courses(
     return (await db.execute(stmt)).first() is not None
 
 
-async def user_can_view_event(db: AsyncSession, user: User, event: Event) -> bool:
-    """Personal (no PADRE) siempre ve todo. `PUBLICO` es visible para
+async def _student_enrolled_in_courses(
+    db: AsyncSession, student_id: int, course_ids: list[int]
+) -> bool:
+    """Equivalente a `_guardian_has_child_in_courses` pero para el propio
 
-    cualquiera sin excepción — es justamente lo que significa "público", no
-    depende de tener un `Guardian` vinculado. `SOLO_PADRES` sí exige un
-    `Guardian` vinculado (un padre sin vincular todavía no cuenta como "un
-    padre" para este chequeo — mismo principio anti-BOLA que
-    `user_can_view_student`, ver el incidente de la Fase 5 en SECURITY.md).
-    `CURSOS_ESPECIFICOS` exige además un hijo matriculado en alguno de los
-    cursos listados.
+    estudiante (Fase 38) — sin `JOIN` a `StudentGuardian`, el estudiante es
+    el dueño directo de su matrícula.
+    """
+    if not course_ids:
+        return False
+    stmt = (
+        select(Enrollment.id)
+        .where(
+            Enrollment.student_id == student_id,
+            Enrollment.course_id.in_(course_ids),
+            Enrollment.deleted_at.is_(None),
+        )
+        .limit(1)
+    )
+    return (await db.execute(stmt)).first() is not None
+
+
+async def user_can_view_event(db: AsyncSession, user: User, event: Event) -> bool:
+    """Personal (no PADRE/ESTUDIANTE) siempre ve todo. `PUBLICO` es visible
+
+    para cualquiera sin excepción — es justamente lo que significa
+    "público", no depende de tener un `Guardian` vinculado. `SOLO_PADRES`
+    sí exige un `Guardian` vinculado (un padre sin vincular todavía no
+    cuenta como "un padre" para este chequeo — mismo principio anti-BOLA
+    que `user_can_view_student`, ver el incidente de la Fase 5 en
+    SECURITY.md). `CURSOS_ESPECIFICOS` exige además un hijo matriculado en
+    alguno de los cursos listados.
+
+    Un ESTUDIANTE (Fase 38) sigue una regla distinta a la de PADRE:
+    `SOLO_PADRES` significa literalmente "solo para padres" — un estudiante
+    nunca lo cumple, sin importar su matrícula. Solo ve `PUBLICO` y
+    `CURSOS_ESPECIFICOS` de su propio curso.
 
     Verifica `institution_id` por sí misma (mismo hardening que
     `user_can_view_student`) — ni siquiera un evento `PUBLICO` cruza el
@@ -150,6 +185,17 @@ async def user_can_view_event(db: AsyncSession, user: User, event: Event) -> boo
     """
     if event.institution_id != user.institution_id:
         return False
+
+    if user.role.name == "ESTUDIANTE":
+        if event.visibility == EventVisibility.PUBLICO:
+            return True
+        if event.visibility == EventVisibility.SOLO_PADRES:
+            return False
+        student = await students_repo.get_by_user_id(db, user.id)
+        if student is None:
+            return False
+        course_ids = [c.course_id for c in event.courses]
+        return await _student_enrolled_in_courses(db, student.id, course_ids)
 
     if user.role.name != "PADRE":
         return True
@@ -173,7 +219,9 @@ async def user_can_view_album(db: AsyncSession, user: User, album: Album) -> boo
 
     álbumes de la galería — nunca fotos/videos de menores públicos por
     defecto salvo que el álbum se marque `PUBLICO` explícitamente (decisión
-    aprobada en FASE 0 / sección 15 del requerimiento).
+    aprobada en FASE 0 / sección 15 del requerimiento). Un ESTUDIANTE sigue
+    la misma regla distinta a PADRE que `user_can_view_event` (nunca ve
+    `SOLO_PADRES`).
 
     Verifica `institution_id` por sí misma (mismo hardening que
     `user_can_view_student`) — ni siquiera un álbum `PUBLICO` cruza el
@@ -181,6 +229,17 @@ async def user_can_view_album(db: AsyncSession, user: User, album: Album) -> boo
     """
     if album.institution_id != user.institution_id:
         return False
+
+    if user.role.name == "ESTUDIANTE":
+        if album.privacy == AlbumPrivacy.PUBLICO:
+            return True
+        if album.privacy == AlbumPrivacy.SOLO_PADRES:
+            return False
+        student = await students_repo.get_by_user_id(db, user.id)
+        if student is None:
+            return False
+        course_ids = [c.course_id for c in album.courses]
+        return await _student_enrolled_in_courses(db, student.id, course_ids)
 
     if user.role.name != "PADRE":
         return True

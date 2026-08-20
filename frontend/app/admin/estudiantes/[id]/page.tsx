@@ -21,6 +21,7 @@ import {
 import {
   ApiError,
   changeStudentStatus,
+  createStudentAccount,
   getStudent,
   linkGuardianToStudent,
   listGuardians,
@@ -29,6 +30,7 @@ import {
   listStudentGuardians,
   listStudentReports,
   unlinkGuardianFromStudent,
+  updateStudent,
   type EnrollmentPublic,
   type GuardianPublic,
   type GuardianRelationshipType,
@@ -102,6 +104,78 @@ function LinkGuardianForm({ studentId, onLinked }: { studentId: number; onLinked
       </Button>
       {error && <span className="text-sm text-brand-red-600">{error}</span>}
     </div>
+  );
+}
+
+function StudentAccountCard({
+  student,
+  onUpdated,
+}: {
+  student: StudentPublic;
+  onUpdated: (updated: StudentPublic) => void;
+}) {
+  const [email, setEmail] = useState(student.email ?? "");
+  const [message, setMessage] = useState<string | null>(null);
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [inviting, setInviting] = useState(false);
+
+  async function handleSaveEmail() {
+    setMessage(null);
+    setSavingEmail(true);
+    try {
+      const updated = await updateStudent(student.id, { email: email || null });
+      onUpdated(updated);
+      setMessage("Correo guardado.");
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "No se pudo guardar el correo.");
+    } finally {
+      setSavingEmail(false);
+    }
+  }
+
+  async function handleInvite() {
+    setMessage(null);
+    setInviting(true);
+    try {
+      const response = await createStudentAccount(student.id);
+      setMessage(response.message);
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "No se pudo enviar la invitación.");
+    } finally {
+      setInviting(false);
+    }
+  }
+
+  return (
+    <Card className="mt-6">
+      <h2 className="font-semibold text-gray-900">Cuenta del estudiante</h2>
+      <p className="mt-1 text-sm text-gray-500">
+        Permite que el propio estudiante inicie sesión en su portal (matrícula, notas, eventos y
+        galería de su curso).
+      </p>
+
+      {student.has_account ? (
+        <Badge>ACTIVO</Badge>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <Field label="Correo del estudiante">
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="max-w-xs"
+            />
+          </Field>
+          <Button type="button" variant="secondary" onClick={handleSaveEmail} disabled={savingEmail}>
+            Guardar correo
+          </Button>
+          <Button type="button" onClick={handleInvite} disabled={inviting || !student.email}>
+            Enviar invitación
+          </Button>
+        </div>
+      )}
+      {message && <p className="mt-2 text-sm text-gray-600">{message}</p>}
+    </Card>
   );
 }
 
@@ -224,6 +298,8 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
           <LinkGuardianForm studentId={studentId} onLinked={reloadGuardians} />
         </Card>
       </div>
+
+      <StudentAccountCard student={student} onUpdated={setStudent} />
 
       <Card className="mt-6">
         <h2 className="font-semibold text-gray-900">Historial de matrículas</h2>

@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.db.enums import StudentStatus
 from app.db.models import Student
@@ -10,6 +10,9 @@ from app.domain.students import calculate_age
 class StudentBase(BaseModel):
     first_name: str = Field(min_length=1, max_length=150)
     last_name: str = Field(min_length=1, max_length=150)
+    # Correo de la CUENTA del estudiante (Fase 38), no del acudiente ni del
+    # contacto de emergencia — ver el comentario en `app.db.models.Student`.
+    email: EmailStr | None = None
     doc_type: str | None = Field(default=None, max_length=20)
     doc_number: str | None = Field(default=None, max_length=50)
     birth_date: date
@@ -37,6 +40,7 @@ class StudentCreate(StudentBase):
 class StudentUpdate(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=150)
     last_name: str | None = Field(default=None, min_length=1, max_length=150)
+    email: EmailStr | None = None
     doc_type: str | None = Field(default=None, max_length=20)
     doc_number: str | None = Field(default=None, max_length=50)
     address: str | None = Field(default=None, max_length=255)
@@ -56,6 +60,8 @@ class StudentPublic(BaseModel):
     id: int
     first_name: str
     last_name: str
+    email: str | None
+    has_account: bool
     doc_type: str | None
     doc_number: str | None
     birth_date: date
@@ -76,6 +82,8 @@ class StudentPublic(BaseModel):
             id=student.id,
             first_name=student.first_name,
             last_name=student.last_name,
+            email=student.email,
+            has_account=student.user_id is not None,
             doc_type=student.doc_type,
             doc_number=student.doc_number,
             birth_date=student.birth_date,

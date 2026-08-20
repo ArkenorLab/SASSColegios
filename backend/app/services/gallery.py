@@ -12,6 +12,7 @@ from app.infrastructure.storage import get_file_storage
 from app.repositories import enrollments as enrollments_repo
 from app.repositories import gallery as gallery_repo
 from app.repositories import guardians as guardians_repo
+from app.repositories import students as students_repo
 from app.services.audit import record_audit_event
 
 
@@ -74,12 +75,38 @@ async def _padre_visibility_filter(db: AsyncSession, user: User) -> ColumnElemen
     return or_(*conditions)
 
 
+async def _estudiante_visibility_filter(db: AsyncSession, user: User) -> ColumnElement[bool]:
+    """Mismo motivo que `app.services.events._estudiante_visibility_
+
+    filter`: un ESTUDIANTE nunca ve `SOLO_PADRES`, sin importar su
+    matrícula.
+    """
+    student = await students_repo.get_by_user_id(db, user.id)
+    if student is None:
+        return Album.privacy == AlbumPrivacy.PUBLICO
+
+    course_ids = await enrollments_repo.list_course_ids_for_student(db, student.id)
+    conditions = [Album.privacy == AlbumPrivacy.PUBLICO]
+    if course_ids:
+        conditions.append(
+            and_(
+                Album.privacy == AlbumPrivacy.CURSOS_ESPECIFICOS,
+                Album.id.in_(
+                    select(AlbumCourse.album_id).where(AlbumCourse.course_id.in_(course_ids))
+                ),
+            )
+        )
+    return or_(*conditions)
+
+
 async def list_visible_albums(
     db: AsyncSession, *, user: User, page: int, page_size: int
 ) -> tuple[list[Album], int]:
-    visibility_filter = (
-        await _padre_visibility_filter(db, user) if user.role.name == "PADRE" else None
-    )
+    visibility_filter = None
+    if user.role.name == "PADRE":
+        visibility_filter = await _padre_visibility_filter(db, user)
+    elif user.role.name == "ESTUDIANTE":
+        visibility_filter = await _estudiante_visibility_filter(db, user)
     return await gallery_repo.list_for_institution(
         db,
         require_institution_id(user),

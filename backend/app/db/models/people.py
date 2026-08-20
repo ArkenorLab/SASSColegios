@@ -14,6 +14,13 @@ class Student(Base, TimestampMixin, SoftDeleteMixin):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     institution_id: Mapped[int] = mapped_column(ForeignKey("institutions.id"))
+    # Cuenta propia del estudiante (Fase 38) — nullable a propósito, mismo
+    # patrón que `Guardian.user_id`: la mayoría de los estudiantes (sobre
+    # todo en una guardería) nunca tienen login propio, solo los que un
+    # Director decide invitar. `email` es el correo de ESA cuenta, distinto
+    # del contacto de emergencia — no tiene nada que ver con los acudientes.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), unique=True, default=None)
+    email: Mapped[str | None] = mapped_column(String(255), default=None)
     first_name: Mapped[str] = mapped_column(String(150))
     last_name: Mapped[str] = mapped_column(String(150))
     doc_type: Mapped[str | None] = mapped_column(String(20), default=None)

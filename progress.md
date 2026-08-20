@@ -6,8 +6,9 @@
 # de marca por el propio Director (Fase 26)... hasta Super Admin de
 # plataforma (Fase 33), Materias/Profesores/Notas (Fase 34), marca
 # aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35),
-# paginación de eventos/mensajería/galería (Fase 36) y forzar cambio de
-# contraseña + configuración institucional (Fase 37)
+# paginación de eventos/mensajería/galería (Fase 36), forzar cambio de
+# contraseña + configuración institucional (Fase 37) y Portal Estudiante
+# (Fase 38)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -1771,4 +1772,106 @@ intentar loguearse → editar y persistir `grace_days` en
 Portal Estudiante, notificaciones de negocio e infraestructura de
 producción — los tres necesitan una decisión de alcance con el cliente
 antes de construirse, no solo cerrar un hueco (ver el motivo de cada uno
-al principio de esta fase).
+al principio de esta fase). **Portal Estudiante se resuelve en la Fase
+38** (ver abajo).
+
+## Fase 38 — Portal Estudiante
+
+El rol ESTUDIANTE existía sembrado desde la Fase 4 con un solo permiso
+(`reports:read`) pero sin ningún flujo de alta ni pantalla — el propio
+`requerimientos.md` lo marca "preparado para implementar posteriormente".
+Antes de construir se resolvieron dos decisiones con el cliente
+(`AskUserQuestion`): la cuenta se crea con el mismo patrón que un
+Acudiente (el Director le agrega un correo al estudiante desde su ficha y
+dispara la invitación), y el portal muestra notas (Score, Fase 34),
+eventos/galería de su curso, y su matrícula actual — explícitamente sin
+cartera/pagos (eso queda solo para el Acudiente) ni boletines PDF.
+
+### El obstáculo real: las primitivas anti-IDOR asumían solo dos casos
+
+`user_can_view_student`/`user_can_view_event`/`user_can_view_album`
+estaban escritas como "PADRE ve solo lo suyo, cualquier otro rol ve
+todo" — ese "cualquier otro rol" incluía implícitamente a un futuro
+ESTUDIANTE, que habría visto **todos** los estudiantes/eventos/álbumes de
+la institución en vez de solo los suyos. Corregido agregando una rama
+ESTUDIANTE explícita a cada una de las tres, antes de la rama genérica de
+personal — mismo criterio que ya usa la Fase 27 (verificar pertenencia
+real, nunca confiar en el rol solo). Para eventos/galería, un ESTUDIANTE
+sigue además una regla propia distinta a la de PADRE: `SOLO_PADRES`
+**nunca** es visible para un estudiante, sin importar su matrícula — es
+literalmente lo que significa el nombre del valor. Confirmado con tests
+que verifican explícitamente esa exclusión (`test_events.py`/
+`test_gallery.py`), algo que un PADRE sí puede ver.
+
+También se encontró y corrigió de encargo que dar `students:read` a
+ESTUDIANTE habría abierto `GET /students` (el listado completo) sin
+filtrar — ese permiso es indispensable para que un estudiante pueda
+llamar `GET /students/{su_propio_id}`, pero el endpoint de listado nunca
+tenía un caso para este rol. Se agregó el mismo tipo de scoping por rol
+que ya existía para PADRE (devolver solo el propio registro, nunca la
+lista completa).
+
+### Backend
+
+- `Student` gana `user_id` (nullable, único) y `email` — mismo patrón
+  exacto que `Guardian.user_id`/`email`, migración `e7d96b7fe44e`.
+- `app.services.students` gana `request_account_creation`/
+  `activate_account`, copiados función por función de
+  `app.services.guardians` con su propio salt
+  (`student-account-activation`) — un token de un tipo de cuenta nunca
+  sirve para activar otro.
+- `POST /students/{id}/create-account` y `POST /auth/activate-student-
+  account` (nuevos), mismo contrato que sus equivalentes de Acudiente.
+- `enrollments_repo.list_course_ids_for_student` (nuevo) — equivalente a
+  `list_course_ids_for_guardian` pero sin el `JOIN` a `StudentGuardian`
+  (el estudiante es dueño directo de su matrícula). Los filtros de
+  visibilidad en SQL de eventos/galería (Fase 36) ganan una rama
+  `_estudiante_visibility_filter` paralela a `_padre_visibility_filter`.
+- `DEFAULT_ROLE_PERMISSIONS["ESTUDIANTE"]` pasa de `["reports:read"]` a
+  incluir también `students:read`, `enrollments:read`, `scores:read`,
+  `events:read`, `gallery:read`.
+- `scripts/seed.py` — el estudiante de muestra ya sembrado ("Juan Pérez")
+  recibe su propia cuenta (`estudiante@happyface.internal` /
+  `CambiarAhora123!`), reusando la nota de Matemáticas ya cargada desde
+  la Fase 34 para poder verla de inmediato en el portal nuevo.
+- 3 tests nuevos en `test_students.py` (correo obligatorio para invitar,
+  flujo completo de activación + acceso acotado a sí mismo, no se puede
+  invitar dos veces), 1 en cada uno de `test_events.py`/`test_gallery.py`
+  (exclusión de `SOLO_PADRES` + inclusión de `PUBLICO`/curso propio).
+  **245/245 tests de backend pasando** (dos corridas consecutivas),
+  `ruff`/`black`/`mypy app` limpios (124 archivos).
+
+### Frontend
+
+- `/admin/estudiantes/{id}` — nueva tarjeta "Cuenta del estudiante"
+  (correo editable + botón de invitación), mismo patrón que la ficha de
+  Acudiente.
+- `components/EstudianteShell.tsx` + `app/estudiante/layout.tsx` (nuevos)
+  — mismo patrón visual que `PortalShell`, pero con su propio nav
+  (Inicio/Eventos/Galería, sin "Mensajes" ni "Mis hijos": un estudiante
+  es una sola persona, no una lista, y no tiene mensajería con dirección
+  en este alcance).
+- `app/estudiante/page.tsx` (Inicio: matrícula actual + notas),
+  `app/estudiante/eventos/page.tsx`, `app/estudiante/galeria/page.tsx` +
+  `[id]/page.tsx` (reusa `MediaGrid`, ya paginado desde la Fase 36) —
+  todos consumen los mismos endpoints ya filtrados por rol en el backend,
+  sin lógica de visibilidad nueva en el frontend.
+- `activateAccount()` en `lib/api.ts` gana un tercer intento en cadena
+  (acudiente → personal → estudiante) para el mismo token pelado.
+
+### Validado
+
+`frontend/e2e/estudiante-flow.spec.ts` (nuevo, committeado): el
+estudiante de muestra ve su propia matrícula/notas/eventos/galería: y un
+Director invita a un estudiante nuevo de punta a punta (crear → agregar
+correo → invitar → activar con el token real del log de desarrollo →
+loguearse → ver solo lo suyo). **12/12 tests de Playwright pasando**
+corridos en serie (los 10 preexistentes + este archivo).
+
+### Sigue pendiente después de la Fase 38
+
+Notificaciones de negocio e infraestructura de producción — ambos
+necesitan una decisión de alcance con el cliente antes de construirse.
+El resto del inventario de la Fase 31: `must_change_password`/
+configuración institucional ya resueltos (Fase 37); paginación de
+eventos/mensajería/galería ya resuelta (Fase 36).

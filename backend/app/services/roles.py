@@ -48,7 +48,14 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, list[str]] = {
         "events:read",
         "gallery:read",
     ],
-    "ESTUDIANTE": ["reports:read"],
+    "ESTUDIANTE": [
+        "students:read",
+        "enrollments:read",
+        "scores:read",
+        "events:read",
+        "gallery:read",
+        "reports:read",
+    ],
 }
 
 

@@ -75,6 +75,102 @@ async def _create_and_activate_guardian(
     return guardian_email
 
 
+async def _activate_student_account(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture, *, student_id: int
+) -> str:
+    """Mismo mecanismo que `_create_and_activate_guardian`, para la cuenta
+
+    propia de un estudiante (Fase 38) en vez de un acudiente.
+    """
+    email = f"estudiante-evt-{secrets.token_hex(5)}@example.internal"
+    update_response = await client.patch(f"/api/v1/students/{student_id}", json={"email": email})
+    assert update_response.status_code == 200
+    create_response = await client.post(f"/api/v1/students/{student_id}/create-account")
+    assert create_response.status_code == 200
+
+    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
+    activate_response = await client.post(
+        "/api/v1/auth/activate-student-account",
+        json={"token": token, "password": "ClaveEstudianteE123!"},
+    )
+    assert activate_response.status_code == 200
+    return email
+
+
+async def test_estudiante_never_sees_solo_padres_but_sees_own_course_events(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A diferencia de un PADRE, `SOLO_PADRES` nunca es visible para un
+
+    ESTUDIANTE (Fase 38) — es literalmente lo que significa el nombre del
+    valor, sin importar la matrícula. `PUBLICO` y `CURSOS_ESPECIFICOS` de
+    su propio curso sí lo son, igual que para un PADRE.
+    """
+    caplog.set_level(logging.INFO)
+    await _as_director(client)
+    year_id, course_id = await _setup_year_and_course(client)
+    _, other_course_id = await _setup_year_and_course(client)
+    student_id = await _enroll_new_student(client, year_id, course_id)
+    student_email = await _activate_student_account(client, caplog, student_id=student_id)
+
+    public_id = (
+        await client.post(
+            "/api/v1/events",
+            json={"title": "Público E", "event_date": "2026-12-01", "visibility": "PUBLICO"},
+        )
+    ).json()["id"]
+    solo_padres_id = (
+        await client.post(
+            "/api/v1/events",
+            json={
+                "title": "Solo padres E",
+                "event_date": "2026-12-02",
+                "visibility": "SOLO_PADRES",
+            },
+        )
+    ).json()["id"]
+    own_course_id = (
+        await client.post(
+            "/api/v1/events",
+            json={
+                "title": "Curso propio E",
+                "event_date": "2026-12-03",
+                "visibility": "CURSOS_ESPECIFICOS",
+                "course_ids": [course_id],
+            },
+        )
+    ).json()["id"]
+    other_course_event_id = (
+        await client.post(
+            "/api/v1/events",
+            json={
+                "title": "Otro curso E",
+                "event_date": "2026-12-04",
+                "visibility": "CURSOS_ESPECIFICOS",
+                "course_ids": [other_course_id],
+            },
+        )
+    ).json()["id"]
+
+    login_response = await client.post(
+        "/api/v1/auth/login", json={"email": student_email, "password": "ClaveEstudianteE123!"}
+    )
+    assert login_response.status_code == 200
+    assert login_response.json()["role"] == "ESTUDIANTE"
+
+    ids = {e["id"] for e in (await client.get("/api/v1/events")).json()["items"]}
+    assert public_id in ids
+    assert own_course_id in ids
+    assert solo_padres_id not in ids
+    assert other_course_event_id not in ids
+
+    assert (await client.get(f"/api/v1/events/{public_id}")).status_code == 200
+    assert (await client.get(f"/api/v1/events/{own_course_id}")).status_code == 200
+    assert (await client.get(f"/api/v1/events/{solo_padres_id}")).status_code == 404
+    assert (await client.get(f"/api/v1/events/{other_course_event_id}")).status_code == 404
+
+
 async def test_padre_cannot_create_event(client: AsyncClient) -> None:
     padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, padre, "Pass1234!")

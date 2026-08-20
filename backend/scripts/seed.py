@@ -362,6 +362,29 @@ async def seed() -> None:
                 )
             )
 
+        estudiante_role = await roles_repo.get_by_name(session, "ESTUDIANTE", institution.id)
+        assert estudiante_role is not None
+
+        if student.user_id is None:
+            estudiante_user = (
+                await session.execute(
+                    select(User).where(User.email == "estudiante@happyface.internal")
+                )
+            ).scalar_one_or_none()
+            if estudiante_user is None:
+                estudiante_user = User(
+                    institution_id=institution.id,
+                    email="estudiante@happyface.internal",
+                    password_hash=hash_password("CambiarAhora123!"),
+                    role_id=estudiante_role.id,
+                    status=UserStatus.ACTIVO,
+                    must_change_password=False,
+                )
+                session.add(estudiante_user)
+                await session.flush()
+            student.user_id = estudiante_user.id
+            student.email = "estudiante@happyface.internal"
+
         enrollment = (
             await session.execute(select(Enrollment).where(Enrollment.student_id == student.id))
         ).scalar_one_or_none()
@@ -455,6 +478,7 @@ async def seed() -> None:
         print("  Director: director@happyface.internal / CambiarAhora123!")
         print("  Docente: docente@happyface.internal / CambiarAhora123!")
         print("  Padre: padre@happyface.internal / CambiarAhora123!")
+        print("  Estudiante: estudiante@happyface.internal / CambiarAhora123!")
 
 
 if __name__ == "__main__":

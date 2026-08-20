@@ -114,6 +114,19 @@ async def list_course_ids_for_guardian(db: AsyncSession, guardian_id: int) -> se
     return {row[0] for row in (await db.execute(stmt)).all()}
 
 
+async def list_course_ids_for_student(db: AsyncSession, student_id: int) -> set[int]:
+    """Cursos donde el propio estudiante está matriculado (no eliminado) —
+
+    equivalente a `list_course_ids_for_guardian` pero para el rol
+    ESTUDIANTE (Fase 38): acá no hace falta el `JOIN` a `StudentGuardian`,
+    el estudiante es el dueño directo de su matrícula.
+    """
+    stmt = select(Enrollment.course_id).where(
+        Enrollment.student_id == student_id, Enrollment.deleted_at.is_(None)
+    )
+    return {row[0] for row in (await db.execute(stmt)).all()}
+
+
 async def list_documents(db: AsyncSession, enrollment_id: int) -> list[EnrollmentDocument]:
     stmt = (
         select(EnrollmentDocument)

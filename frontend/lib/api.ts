@@ -110,6 +110,7 @@ export function landingPathForRole(role: string): string {
   if (role === "SUPERADMIN") return "/plataforma";
   if (role === "DIRECTOR") return "/admin";
   if (role === "DOCENTE") return "/docente";
+  if (role === "ESTUDIANTE") return "/estudiante";
   return "/portal";
 }
 
@@ -139,12 +140,12 @@ export function updateInstitutionStatus(id: number, status: "ACTIVA" | "SUSPENDI
 }
 
 /**
- * Dos endpoints distintos (acudiente vs. personal) firman el token con un
- * salt distinto — no hay forma de saber cuál es solo mirando el token. En
- * el correo/log de desarrollo llega un token pelado, sin distinguir cuál es
- * (ver app.services.guardians/app.services.users) — la página de
- * activación intenta el de acudiente primero y, si el backend lo rechaza
- * como inválido, intenta el de personal.
+ * Tres endpoints distintos (acudiente / personal / estudiante) firman el
+ * token con un salt distinto — no hay forma de saber cuál es solo mirando
+ * el token. En el correo/log de desarrollo llega un token pelado, sin
+ * distinguir cuál es (ver app.services.guardians/app.services.users/
+ * app.services.students) — la página de activación intenta acudiente
+ * primero, después personal, y por último estudiante (Fase 38).
  */
 export async function activateAccount(token: string, password: string): Promise<void> {
   try {
@@ -156,7 +157,16 @@ export async function activateAccount(token: string, password: string): Promise<
   } catch (err) {
     if (!(err instanceof ApiError) || err.status !== 400) throw err;
   }
-  await request<CurrentUser>("/api/v1/auth/activate-staff-account", {
+  try {
+    await request<CurrentUser>("/api/v1/auth/activate-staff-account", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    });
+    return;
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 400) throw err;
+  }
+  await request<{ message: string }>("/api/v1/auth/activate-student-account", {
     method: "POST",
     body: JSON.stringify({ token, password }),
   });
@@ -231,6 +241,10 @@ export type StudentListItem = {
 };
 
 export type StudentPublic = StudentListItem & {
+  // Correo de la cuenta propia del estudiante (Fase 38) — nunca el de un
+  // acudiente ni el de contacto de emergencia.
+  email: string | null;
+  has_account: boolean;
   doc_type: string | null;
   birth_date: string;
   sex: string;
@@ -248,6 +262,7 @@ export type PageMeta = { page: number; page_size: number; total: number; pages: 
 export type StudentCreate = {
   first_name: string;
   last_name: string;
+  email?: string | null;
   doc_type?: string | null;
   doc_number?: string | null;
   birth_date: string;
@@ -278,6 +293,12 @@ export function listStudents(params: {
 
 export function getStudent(id: number) {
   return request<StudentPublic>(`/api/v1/students/${id}`);
+}
+
+export function createStudentAccount(id: number) {
+  return request<{ message: string }>(`/api/v1/students/${id}/create-account`, {
+    method: "POST",
+  });
 }
 
 export function createStudent(payload: StudentCreate) {

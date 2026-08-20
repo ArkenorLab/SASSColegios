@@ -14,6 +14,7 @@ from app.repositories import guardians as guardians_repo
 from app.repositories import reports as reports_repo
 from app.repositories import student_guardians as student_guardians_repo
 from app.repositories import students as students_repo
+from app.schemas.auth import MessageResponse
 from app.schemas.billing import TuitionChargePublic
 from app.schemas.enrollment import EnrollmentPublic
 from app.schemas.guardian import GuardianPublic, StudentGuardianLinkCreate, StudentGuardianPublic
@@ -84,6 +85,18 @@ async def list_students(
                 items=[], meta=PageMeta(page=page, page_size=page_size, total=0, pages=0)
             )
         guardian_id = guardian.id
+
+    # Un ESTUDIANTE (Fase 38) solo se ve a sí mismo — nunca al resto de la
+    # institución. A diferencia de PADRE, no hay filtro de `search` posible
+    # (no hay una tabla intermedia con la que unir), así que se resuelve
+    # aparte en vez de forzar ese caso dentro de `students_repo.search`.
+    if user.role.name == "ESTUDIANTE":
+        student = await students_repo.get_by_user_id(db, user.id)
+        items = [StudentListItem.from_model(student)] if student is not None else []
+        return StudentPage(
+            items=items,
+            meta=PageMeta(page=1, page_size=page_size, total=len(items), pages=1 if items else 0),
+        )
 
     students, total = await students_repo.search(
         db,
@@ -191,6 +204,27 @@ async def delete_student(
         )
     except students_service.StudentServiceError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
+@router.post("/{student_id}/create-account", response_model=MessageResponse)
+async def create_student_account(
+    student_id: int,
+    request: Request,
+    user: User = Depends(require_permission("students:write")),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    student = await students_repo.get_by_id(db, require_institution_id(user), student_id)
+    if student is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Estudiante no encontrado.")
+
+    try:
+        await students_service.request_account_creation(
+            db, student=student, actor=user, ip_address=_client_ip(request)
+        )
+    except students_service.StudentServiceError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    return MessageResponse(message="Enlace de activación enviado.")
 
 
 @router.get("/{student_id}/guardians", response_model=list[StudentGuardianPublic])

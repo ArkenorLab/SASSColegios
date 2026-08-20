@@ -22,6 +22,7 @@ from app.schemas.user import StaffActivateAccountRequest
 from app.schemas.user import UserPublic as StaffAccountPublic
 from app.services import auth as auth_service
 from app.services import guardians as guardians_service
+from app.services import students as students_service
 from app.services import users as users_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -198,6 +199,27 @@ async def activate_account(
             db, token=payload.token, password=payload.password, ip_address=_client_ip(request)
         )
     except guardians_service.GuardianServiceError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    return MessageResponse(message="Cuenta activada. Ya puedes iniciar sesión.")
+
+
+@router.post("/activate-student-account", response_model=MessageResponse)
+async def activate_student_account(
+    payload: ActivateAccountRequest, request: Request, db: AsyncSession = Depends(get_db)
+) -> MessageResponse:
+    """Equivalente a `/activate-account` pero para la cuenta propia de un
+
+    estudiante (Fase 38), disparada por `POST /students/{id}/create-
+    account` — token firmado con un salt distinto al de acudientes/
+    personal, para que un token de un tipo de cuenta nunca sirva para
+    activar otro.
+    """
+    try:
+        await students_service.activate_account(
+            db, token=payload.token, password=payload.password, ip_address=_client_ip(request)
+        )
+    except students_service.StudentServiceError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     return MessageResponse(message="Cuenta activada. Ya puedes iniciar sesión.")
