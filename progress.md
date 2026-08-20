@@ -1445,8 +1445,9 @@ sorprender a quien vuelva a validar manualmente en este mismo entorno.
 
 ### Sigue pendiente después de la Fase 34
 
-- Sin spec E2E de Playwright committeado para este flujo (mismo patrón
-  de deuda que el resto de fases recientes).
+- ~~Sin spec E2E de Playwright committeado para este flujo~~ —
+  **construido** (`frontend/e2e/grading-flow.spec.ts`, ver el cierre de
+  la Fase 35 más abajo).
 - El resto del inventario de la Fase 31 que seguía sin tocar (paginación
   de eventos/mensajería/galería, Portal Estudiante, notificaciones de
   negocio, etc.) sigue igual — **más de un color personalizable y
@@ -1577,5 +1578,13 @@ arbitrario elegido por el Director solo con CSS estático.
 - El dashboard ganó gráficos de estado (barras), pero no series de
   tiempo (ej. ingresos por mes) — fuera de alcance de este pedido
   puntual, candidato a una fase futura si el cliente lo pide.
-- Sin spec E2E de Playwright committeado para marca/tipografía/
-  dashboard (mismo patrón de deuda que el resto de fases recientes).
+- ~~Sin spec E2E de Playwright committeado para marca/tipografía/
+  dashboard~~ — **construido**: `frontend/e2e/grading-flow.spec.ts`
+  (Director crea materia y asigna Docente → Docente califica → Padre ve
+  la nota, encadenando las tres cuentas reales) y
+  `frontend/e2e/branding.spec.ts` (color/tipografía elegidos en
+  `/admin/marca` confirmados con el `background-color`/`font-family`
+  **computado** de un botón real, no una inspección visual — con
+  limpieza en un `finally` para dejar a Happy Face sin marca aunque una
+  aserción falle a mitad de camino). **10/10 tests de Playwright
+  pasando** corridos en serie (los 8 preexistentes + estos 2).
