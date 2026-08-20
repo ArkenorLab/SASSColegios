@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui";
 
 const NAV_ITEMS = [
   { href: "/estudiante", label: "Inicio" },
+  { href: "/estudiante/mensajes", label: "Mensajes" },
   { href: "/estudiante/eventos", label: "Eventos" },
   { href: "/estudiante/galeria", label: "Galería" },
 ];
@@ -19,8 +20,10 @@ const NAV_ITEMS = [
 /**
  * Shell del portal Estudiante (Fase 38) — mismo patrón visual que
  * `PortalShell`, pero con su propio nav: un estudiante no tiene "hijos" ni
- * mensajería con dirección (alcance acordado con el cliente), solo su
- * propia matrícula/notas, eventos y galería de su curso.
+ * mensajería con Dirección (alcance acordado con el cliente en la Fase
+ * 38), solo su propia matrícula/notas, eventos y galería de su curso —
+ * la Fase 41 le agrega mensajería con los Docentes de sus cursos (nunca
+ * con Dirección, `MessagingInbox` no le ofrece ese botón).
  */
 export function EstudianteShell({ children }: { children: ReactNode }) {
   const state = useCurrentUser();

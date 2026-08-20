@@ -8,8 +8,10 @@
 # aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35),
 # paginación de eventos/mensajería/galería (Fase 36), forzar cambio de
 # contraseña + configuración institucional (Fase 37), Portal Estudiante
-# (Fase 38), Notificaciones de negocio (Fase 39) y Super Admin: editar
-# instituciones + auditoría cross-tenant (Fase 40)
+# (Fase 38), Notificaciones de negocio (Fase 39), Super Admin: editar
+# instituciones + auditoría cross-tenant (Fase 40) y mensajería
+# Docente↔Padre/Director↔Docente/Docente↔Estudiante + logo real en
+# certificados (Fase 41)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -2076,10 +2078,166 @@ de prueba — revertido a mano antes de escribir el spec real.
 ### Sigue pendiente después de la Fase 40
 
 Infraestructura de producción (necesita decisión de proveedor/dominio
-del cliente). Mensajería Docente↔Padre/Docente↔Estudiante/
-Director↔Docente (`requerimientos.md` §22, "posteriormente"). Cobertura
-E2E floja en roles/usuarios/auditoría/certificados/materias(admin)/
-configuración. Logo de marca no llega a los PDFs de certificados/
-boletines. `SECURITY.md` desactualizado desde la Fase 30 (no
-documenta Super Admin, Estudiante, notificaciones ni el módulo de
-settings).
+del cliente). ~~Mensajería Docente↔Padre/Docente↔Estudiante/
+Director↔Docente~~ — construida en la Fase 41. Cobertura E2E floja en
+roles/usuarios/auditoría/certificados/materias(admin)/configuración.
+~~Logo de marca no llega a los PDFs de certificados~~ — resuelto en la
+Fase 41. `SECURITY.md` desactualizado desde la Fase 30 (no documenta
+Super Admin, Estudiante, notificaciones ni el módulo de settings).
+
+## Fase 41 — Mensajería Docente↔Padre/Director↔Docente/Docente↔Estudiante + logo real en certificados
+
+Los dos pendientes explícitos de la Fase 40: la sección 22 del
+requerimiento marcaba estos tres pares como "posteriormente" (solo
+Director↔Padre era parte del alcance inicial), y el certificado PDF
+seguía dibujando la insignia placeholder aunque la institución ya
+tuviera un logo real subido desde la Fase 29.
+
+### Logo real en certificados
+
+`certificates.py` generaba el PDF con una insignia hardcodeada (círculo
+turquí + "H" amarilla) sin mirar nunca `Institution.logo_storage_key`.
+Ahora, si la institución subió un logo real (JPG/PNG, nunca un
+`logo_url` externo pegado a mano — traerlo por HTTP desde el backend
+sería un vector de SSRF), se lee de `FileStorage` y se dibuja centrado
+con `reportlab.lib.utils.ImageReader`, preservando el aspect ratio. Si
+el logo no existe más en storage o no es decodificable como imagen
+(`ImageReader` lanza), cae a la insignia placeholder de siempre — un
+logo corrupto nunca debe tumbar la descarga de un certificado. 2 tests
+nuevos en `test_certificates.py` (logo real embebido con una imagen
+PNG válida generada con Pillow; bytes con firma PNG pero sin datos de
+imagen reales, mismo `_fake_png` que ya usa `test_institutions.py`,
+confirmando el fallback).
+
+### Mensajería: de "una conversación por padre" a un modelo real de pares
+
+El modelo de `Conversation`/`ConversationParticipant` asumía desde la
+Fase 27 que un usuario tenía como máximo UNA conversación en todo el
+sistema (`user_id UNIQUE` global) — cierto mientras solo existía
+Director↔Padre, donde Dirección nunca se guarda como participante
+("cualquier Director responde"). Con Docente↔Padre/Docente↔Estudiante
+un mismo Padre puede tener varias conversaciones a la vez (una con
+Dirección + una por cada Docente contactado), y ahí sí ambos lados son
+personas concretas, no "cualquiera de un rol". Se agregó `Conversation.
+kind` (`DIRECTOR_PADRE`/`DIRECTOR_DOCENTE`/`DOCENTE_PADRE`/
+`DOCENTE_ESTUDIANTE`) y `ConversationParticipant.counterpart_user_id`
+(nulo en los kinds "de rol", la contraparte real en los "de par" — con
+DOS filas espejo por conversación de par, una por cada dirección), y el
+viejo `UNIQUE(user_id)` global se reemplazó por dos índices únicos
+parciales de Postgres: `(kind, user_id) WHERE counterpart_user_id IS
+NULL` para los kinds de rol, `(kind, user_id, counterpart_user_id)
+WHERE counterpart_user_id IS NOT NULL` para los de par — mismo blindaje
+anti-carrera de la Fase 27/28, ahora con la granularidad correcta.
+
+Controlar "quién puede hablar con quién" (texto literal del
+requerimiento) para los kinds de par se resuelve reusando primitivas ya
+existentes en vez de queries nuevas: un Docente y un Acudiente/
+Estudiante solo pueden iniciar conversación si comparten al menos un
+curso (`TeacherAssignment.course_id` del docente ∩ `course_ids` del
+acudiente/estudiante vía `enrollments_repo`, ya construidas en las
+Fases 38/39) — como `course_id` es una PK global (nunca colisiona entre
+instituciones), esa intersección ya es también la garantía anti-tenant-
+cruzado, sin necesitar un chequeo de institución aparte.
+
+### El obstáculo real: un `assert` que asumía una invariante que solo vale en producción
+
+`get_or_create_guardian_teacher_conversation`/`_student_teacher_
+conversation` asumían con un `assert` que "un usuario PADRE/ESTUDIANTE
+siempre tiene un Guardian/Student propio" — cierto en el flujo real
+(una cuenta se activa siempre a partir de un Guardian/Student ya
+existente), pero `tests.factories.create_user(role_name="PADRE")` crea
+un `User` suelto sin ese vínculo, para no acoplar cada test a todo el
+flujo de activación. El primer test que ejercitó ese camino lo tumbó
+con un `AssertionError` (500) en vez de un 403 limpio. Corregido
+reemplazando el `assert` por el mismo chequeo que ya hacían las
+funciones "iniciadas del lado del Docente" (`if registro is None →
+denegar`) — más robusto en general, no solo para el test: un `assert`
+nunca debería ser la última línea de defensa de un chequeo de
+autorización.
+
+### Backend
+
+- `Conversation.kind`, `ConversationParticipant.kind`/
+  `counterpart_user_id` (nuevos) — migración `4d3f41414fe1`, autogenerada
+  y ajustada a mano (`server_default` para backfillear filas existentes
+  como `DIRECTOR_PADRE`, los dos índices parciales). De paso, corregido
+  un desajuste preexistente de la Fase 39 (`ix_notifications_user_id_
+  read_at` vivía en una migración pero nunca en el modelo `Notification`
+  — `alembic check` lo marcaba como drift constante).
+- `app.repositories.messaging` reescrito: `get_role_conversation`/
+  `create_role_conversation` generalizan el patrón de la Fase 27 a
+  Director↔Docente; `get_pair_conversation`/`create_pair_conversation`
+  (nuevos) para los kinds de par; `list_for_user` (nuevo, generaliza
+  `list_for_padre`) — un usuario puede tener conversaciones de más de un
+  kind ahora; `list_all_for_institution` filtra a los kinds de rol
+  (Dirección nunca supervisa Docente↔Padre/Docente↔Estudiante, la
+  sección 22 no pide moderación cruzada); `list_contactable_teachers_
+  for_guardian/for_student`, `list_contactable_guardians_for_teacher`,
+  `list_contactable_students_for_teacher` (nuevos) — la lista de "con
+  quién puedo iniciar una conversación todavía no existente".
+- `app.services.messaging` — `get_or_create_role_conversation` (nuevo,
+  generaliza `get_or_create_conversation_for_padre`, que ahora es un
+  alias de compatibilidad), `get_or_create_teacher_guardian_
+  conversation`/`_guardian_teacher_conversation` (los dos sentidos del
+  mismo par), `get_or_create_teacher_student_conversation`/`_student_
+  teacher_conversation`, `NotAllowedToContactError` (nuevo). `send_
+  message` generaliza a quién notificar: rol → Dirección si escribió el
+  otro lado, participantes en cualquier otro caso (cubre tanto "escribió
+  Dirección" como cualquier kind de par).
+- `POST /conversations` generalizado (Acudiente o Docente, antes solo
+  Acudiente); `POST /conversations/with-teacher|with-guardian|with-
+  student` (nuevos); `GET /conversations/contacts` (nuevo, discovery);
+  `GET /conversations`/`GET /conversations/{id}` filtran por kind según
+  el rol de quien pregunta. `ConversationPublic` gana `kind` y
+  `counterpart_label` (quién es "el otro lado" resuelto del lado del
+  servidor — el frontend no tiene forma de resolver un `user_id` suelto
+  a un nombre).
+- `DEFAULT_ROLE_PERMISSIONS["DOCENTE"]` y `["ESTUDIANTE"]` ganan
+  `messaging:read`/`messaging:write` (`seed_default_roles` es
+  idempotente y resincroniza roles ya existentes, sin migración de
+  datos — solo hace falta correr `scripts/seed.py` de nuevo).
+- 8 tests nuevos en `test_messaging.py` (Docente↔Dirección, Dirección ve
+  ambos kinds de rol por separado, Padre↔Docente con anti-IDOR y
+  respuesta simétrica, Docente↔Padre/Estudiante con anti-IDOR, Dirección
+  NO puede ver una conversación de par, Estudiante↔Docente). **267/267
+  tests de backend pasando**, `ruff`/`black`/`mypy app` limpios.
+
+### Frontend
+
+- `components/MessagingInbox.tsx` (nuevo) — bandeja genérica reusada por
+  los 3 roles no-Director: lista de conversaciones existentes (con
+  `counterpart_label` + badge de kind) y sección "Nueva conversación"
+  con botones según lo que devuelva `GET /conversations/contacts`
+  (Dirección para Padre/Docente; Docentes de sus hijos/materias para
+  Padre/Estudiante; Acudientes/Estudiantes de sus cursos para Docente).
+  Reemplaza el viejo patrón de "auto-abrir la única conversación que
+  hay" — ya no alcanza con múltiples conversaciones posibles.
+- `/portal/mensajes` reescrita sobre `MessagingInbox`; `/docente/
+  mensajes` y `/estudiante/mensajes` (nuevas, mismo componente) — nav
+  nuevo en `DocenteShell`/`EstudianteShell`.
+- `/admin/mensajeria` y `/admin/mensajeria/{id}` muestran
+  `counterpart_label`/tipo en vez de un genérico "Conversación #id" —
+  ahora Dirección ve conversaciones con Acudientes Y Docentes mezcladas.
+
+### Validado
+
+`frontend/e2e/docente-messaging-flow.spec.ts` (nuevo, committeado):
+Docente↔Padre y Docente↔Estudiante de punta a punta sobre las cuentas
+sembradas (`docente@happyface.internal` dicta Matemáticas a "Juan
+Pérez" en "Jardín A", el mismo fixture que ya usa `grading-flow.spec.
+ts`). `portal-guardian-flow.spec.ts`/`notifications.spec.ts`
+actualizados: la bandeja nueva exige abrir/iniciar la conversación
+explícitamente en vez de auto-abrirla. **16/16 tests de Playwright
+pasando** (una falla aislada de `branding.spec.ts` en la corrida
+completa resultó ser la misma flakiness preexistente de carreras entre
+specs ya documentada en la Fase 39 — pasa limpio en corridas
+individuales).
+
+### Sigue pendiente después de la Fase 41
+
+Infraestructura de producción (necesita decisión de proveedor/dominio
+del cliente). Archivos adjuntos en mensajería — la sección 22 del
+requerimiento los pide, pero nunca se construyeron ni para Director↔
+Padre; sigue sin implementarse en ningún kind. Cobertura E2E floja en
+roles/usuarios/auditoría/certificados/materias(admin)/configuración.
+`SECURITY.md` desactualizado desde la Fase 30.

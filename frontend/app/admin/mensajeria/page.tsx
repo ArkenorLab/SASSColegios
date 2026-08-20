@@ -23,7 +23,10 @@ export default function ConversationsPage() {
 
   return (
     <AdminShell>
-      <PageHeader title="Mensajería" description="Conversaciones con los acudientes." />
+      <PageHeader
+        title="Mensajería"
+        description="Conversaciones con acudientes y docentes de la institución."
+      />
 
       {error && <p className="mt-4 text-sm text-brand-red-600">{error}</p>}
 
@@ -40,7 +43,8 @@ export default function ConversationsPage() {
           <Table>
             <thead>
               <tr>
-                <Th>Conversación</Th>
+                <Th>Con</Th>
+                <Th>Tipo</Th>
                 <Th>No leídos</Th>
               </tr>
             </thead>
@@ -49,9 +53,10 @@ export default function ConversationsPage() {
                 <tr key={c.id} className="hover:bg-gray-50">
                   <Td>
                     <Link href={`/admin/mensajeria/${c.id}`} className="font-medium text-brand-turquoise-700 hover:underline">
-                      Conversación #{c.id}
+                      {c.counterpart_label}
                     </Link>
                   </Td>
+                  <Td>{c.kind === "DIRECTOR_PADRE" ? "Acudiente" : "Docente"}</Td>
                   <Td>{c.unread_count > 0 ? <Badge>{String(c.unread_count)}</Badge> : "—"}</Td>
                 </tr>
               ))}

@@ -28,6 +28,9 @@ test("el Director recibe y puede leer la notificación de un mensaje nuevo del a
 
   await loginAs(page, PADRE_EMAIL, PADRE_PASSWORD);
   await page.goto("/portal/mensajes", { waitUntil: "networkidle" });
+  // Fase 41: la bandeja puede tener más de una conversación, hay que
+  // abrir la de Dirección explícitamente (idempotente si ya existía).
+  await page.getByRole("button", { name: "Escribir a Dirección" }).click();
   await fillReliably(page.getByPlaceholder("Escribe un mensaje..."), messageBody);
   await page.getByRole("button", { name: "Enviar" }).click();
   await expect(page.getByText(messageBody)).toBeVisible();

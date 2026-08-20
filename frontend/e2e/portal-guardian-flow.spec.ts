@@ -91,11 +91,15 @@ test("Acudiente: activa su cuenta, ve a su hijo vinculado y envía un mensaje re
   await expect(page.getByRole("heading", { level: 1 })).toContainText(studentFirstName);
 
   // --- Enviar un mensaje real a dirección y confirmar que persiste ---
+  // Fase 41: la bandeja ahora puede tener más de una conversación, hay que
+  // iniciarla/abrirla explícitamente en vez de que se auto-abra sola.
   await page.goto("/portal/mensajes", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Escribir a Dirección" }).click();
   await fillReliably(page.getByPlaceholder("Escribe un mensaje..."), messageBody);
   await page.getByRole("button", { name: "Enviar" }).click();
   await expect(page.getByText(messageBody)).toBeVisible();
 
   await page.reload();
+  await page.getByText("Dirección", { exact: true }).click();
   await expect(page.getByText(messageBody)).toBeVisible();
 });

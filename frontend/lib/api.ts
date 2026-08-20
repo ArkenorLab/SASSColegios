@@ -946,13 +946,30 @@ export function changeEventStatus(id: number, status: EventStatus) {
 // Mensajería
 // ---------------------------------------------------------------------------
 
+export type ConversationKind = "DIRECTOR_PADRE" | "DIRECTOR_DOCENTE" | "DOCENTE_PADRE" | "DOCENTE_ESTUDIANTE";
+
 export type ConversationPublic = {
   id: number;
+  kind: ConversationKind;
   participant_user_ids: number[];
   unread_count: number;
+  counterpart_label: string;
 };
 
 export type MessagePublic = { id: number; sender_id: number; body: string; sent_at: string };
+
+export type MessagingContact = {
+  user_id: number;
+  email: string;
+  student_name: string;
+  subject_name: string;
+};
+
+export type MessagingContacts = {
+  teachers: MessagingContact[];
+  guardians: MessagingContact[];
+  students: MessagingContact[];
+};
 
 export function listConversations(params: { page?: number; page_size?: number } = {}) {
   return request<{ items: ConversationPublic[]; meta: PageMeta }>(
@@ -960,8 +977,37 @@ export function listConversations(params: { page?: number; page_size?: number } 
   );
 }
 
+/**
+ * Con Dirección — cualquier Acudiente o Docente (Fase 41, antes solo el
+ * Acudiente). El backend decide el `kind` según el rol de quien llama.
+ */
 export function startConversation() {
   return request<ConversationPublic>("/api/v1/conversations", { method: "POST" });
+}
+
+export function startConversationWithTeacher(teacherUserId: number) {
+  return request<ConversationPublic>("/api/v1/conversations/with-teacher", {
+    method: "POST",
+    body: JSON.stringify({ teacher_user_id: teacherUserId }),
+  });
+}
+
+export function startConversationWithGuardian(guardianUserId: number) {
+  return request<ConversationPublic>("/api/v1/conversations/with-guardian", {
+    method: "POST",
+    body: JSON.stringify({ guardian_user_id: guardianUserId }),
+  });
+}
+
+export function startConversationWithStudent(studentUserId: number) {
+  return request<ConversationPublic>("/api/v1/conversations/with-student", {
+    method: "POST",
+    body: JSON.stringify({ student_user_id: studentUserId }),
+  });
+}
+
+export function listMessagingContacts() {
+  return request<MessagingContacts>("/api/v1/conversations/contacts");
 }
 
 export function getConversation(id: number) {

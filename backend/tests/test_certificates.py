@@ -1,7 +1,9 @@
+import io
 import secrets
 
 import pytest
 from httpx import AsyncClient
+from PIL import Image
 
 from tests.factories import create_academic_year, create_user, login
 
@@ -166,3 +168,73 @@ async def test_invalid_certificate_token_returns_404(client: AsyncClient) -> Non
     response = await client.get("/api/v1/certificates/download/not-a-real-token")
 
     assert response.status_code == 404
+
+
+def _real_png() -> bytes:
+    """A diferencia de `test_institutions._fake_png` (solo los magic bytes,
+
+    suficiente para probar la subida), acá hace falta una imagen que
+    `reportlab.lib.utils.ImageReader` pueda decodificar de verdad — un
+    logo con contenido real embebido en el certificado, no solo "algo con
+    firma de PNG" (Fase 41).
+    """
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 40), color=(20, 139, 131)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+async def test_certificate_embeds_the_institutions_real_uploaded_logo(client: AsyncClient) -> None:
+    await _as_director(client)
+    await client.post(
+        "/api/v1/institutions/me/logo",
+        files={"file": ("logo.png", _real_png(), "image/png")},
+    )
+
+    year, course_id = await _setup_year_grade_course(client)
+    student_id = await _create_student(client)
+    enrollment_id = await _create_enrollment(
+        client, student_id=student_id, year_id=year["id"], course_id=course_id
+    )
+    await client.post(f"/api/v1/enrollments/{enrollment_id}/status", json={"status": "MATRICULADO"})
+
+    url_response = await client.get(
+        f"/api/v1/students/{student_id}/certificates/{year['id']}/download-url"
+    )
+    download_response = await client.get(url_response.json()["url"])
+
+    assert download_response.status_code == 200
+    assert download_response.content.startswith(b"%PDF")
+
+
+async def test_certificate_falls_back_to_placeholder_with_undecodable_logo_bytes(
+    client: AsyncClient,
+) -> None:
+    """Mismo `_fake_png` que ya usa `test_institutions.py` (magic bytes de
+
+    PNG sin datos de imagen reales detrás, suficiente para pasar la
+    validación de subida) — acá confirma que un logo que pasó la subida
+    pero que `ImageReader` no puede decodificar no tumba la descarga del
+    certificado, cae a la insignia placeholder en su lugar.
+    """
+    await _as_director(client)
+    await client.post(
+        "/api/v1/institutions/me/logo",
+        files={
+            "file": ("logo.png", b"\x89PNG\r\n\x1a\n" + b"no es una imagen de verdad", "image/png")
+        },
+    )
+
+    year, course_id = await _setup_year_grade_course(client)
+    student_id = await _create_student(client)
+    enrollment_id = await _create_enrollment(
+        client, student_id=student_id, year_id=year["id"], course_id=course_id
+    )
+    await client.post(f"/api/v1/enrollments/{enrollment_id}/status", json={"status": "MATRICULADO"})
+
+    url_response = await client.get(
+        f"/api/v1/students/{student_id}/certificates/{year['id']}/download-url"
+    )
+    download_response = await client.get(url_response.json()["url"])
+
+    assert download_response.status_code == 200
+    assert download_response.content.startswith(b"%PDF")

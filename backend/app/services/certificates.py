@@ -1,19 +1,25 @@
 import io
+import logging
 from datetime import date
+from functools import partial
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enums import EnrollmentStatus
 from app.db.models import Institution, Student
+from app.infrastructure.storage import get_file_storage
 from app.repositories import enrollments as enrollments_repo
 from app.schemas.certificate import CertificatePeriodPublic
+
+logger = logging.getLogger(__name__)
 
 # Certificado generado al vuelo en cada descarga (no se persiste en
 # FileStorage como los boletines) — el token firmado carga los datos
@@ -84,6 +90,20 @@ async def generate_certificate_pdf(
     institution = await db.get(Institution, student.institution_id)
     assert institution is not None
 
+    logo_content: bytes | None = None
+    if institution.logo_storage_key:
+        try:
+            logo_content = await get_file_storage().read(key=institution.logo_storage_key)
+        except FileNotFoundError:
+            # No debería pasar (la key se limpia si el archivo se borra), pero
+            # un certificado nunca debe fallar por esto — cae a la insignia
+            # placeholder, igual que una institución sin logo subido.
+            logger.warning(
+                "logo_storage_key=%s de la institución %s no existe en storage",
+                institution.logo_storage_key,
+                institution.id,
+            )
+
     return _build_certificate_pdf(
         institution_name=institution.name,
         student_full_name=f"{student.first_name} {student.last_name}",
@@ -95,14 +115,19 @@ async def generate_certificate_pdf(
         end_date=period.end_date,
         status=period.status,
         issued_date=date.today(),
+        logo_content=logo_content,
     )
 
 
-def _draw_header(canvas: Canvas, doc: SimpleDocTemplate) -> None:
-    """Insignia placeholder (círculo turquí + "H" amarilla) — mismo
+def _draw_header(canvas: Canvas, doc: SimpleDocTemplate, *, logo_content: bytes | None) -> None:
+    """Logo real de la institución si subió uno (Fase 29); si no, la misma
 
-    lenguaje visual que `frontend/components/Logo.tsx`. Reemplazar ambos
-    juntos el día que exista el logo real de la institución.
+    insignia placeholder de siempre (círculo turquí + "H" amarilla, mismo
+    lenguaje visual que `frontend/components/Logo.tsx`). Nunca usa
+    `logo_url` (un link externo pegado a mano): traerlo por HTTP desde acá
+    sería un vector de SSRF — solo se dibuja un logo que la propia
+    institución subió como archivo, ya validado como JPG/PNG en
+    `domain.files.validate_logo_file`.
     """
     canvas.saveState()
     width, height = letter
@@ -111,11 +136,33 @@ def _draw_header(canvas: Canvas, doc: SimpleDocTemplate) -> None:
     canvas.rect(0, height - 0.35 * cm, width, 0.35 * cm, stroke=0, fill=1)
 
     cx, cy, r = width / 2, height - 2.3 * cm, 0.9 * cm
-    canvas.setFillColor(_TURQUOISE)
-    canvas.circle(cx, cy, r, stroke=0, fill=1)
-    canvas.setFillColor(_YELLOW)
-    canvas.setFont("Helvetica-Bold", 20)
-    canvas.drawCentredString(cx, cy - 7, "H")
+    if logo_content is not None:
+        try:
+            image = ImageReader(io.BytesIO(logo_content))
+            img_width, img_height = image.getSize()
+            scale = (2 * r) / max(img_width, img_height)
+            draw_width, draw_height = img_width * scale, img_height * scale
+            canvas.drawImage(
+                image,
+                cx - draw_width / 2,
+                cy - draw_height / 2,
+                width=draw_width,
+                height=draw_height,
+                mask="auto",
+                preserveAspectRatio=True,
+            )
+        except Exception:
+            # Un logo corrupto no debe tumbar la descarga del certificado —
+            # cae a la insignia placeholder de abajo.
+            logger.exception("No se pudo dibujar el logo en el certificado, se usa el placeholder.")
+            logo_content = None
+
+    if logo_content is None:
+        canvas.setFillColor(_TURQUOISE)
+        canvas.circle(cx, cy, r, stroke=0, fill=1)
+        canvas.setFillColor(_YELLOW)
+        canvas.setFont("Helvetica-Bold", 20)
+        canvas.drawCentredString(cx, cy - 7, "H")
     canvas.restoreState()
 
 
@@ -131,6 +178,7 @@ def _build_certificate_pdf(
     end_date: date,
     status: str,
     issued_date: date,
+    logo_content: bytes | None,
 ) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -196,5 +244,6 @@ def _build_certificate_pdf(
         Paragraph(f"____________________<br/>Dirección — {institution_name}", signature_style),
     ]
 
-    doc.build(story, onFirstPage=_draw_header, onLaterPages=_draw_header)
+    draw_header = partial(_draw_header, logo_content=logo_content)
+    doc.build(story, onFirstPage=draw_header, onLaterPages=draw_header)
     return buffer.getvalue()

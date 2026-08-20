@@ -5,3 +5,8 @@ httpx==0.28.1
 ruff==0.8.4
 black==24.10.0
 mypy==1.13.0
+# Solo para generar una imagen PNG real y decodificable en
+# test_certificates.py (Fase 41) — reportlab ya trae Pillow como
+# dependencia transitiva para leer imágenes, esto solo la fija como
+# directa porque el test la importa explícitamente.
+Pillow==12.3.0
