@@ -4,7 +4,8 @@
 # real (Fase 23), SaaS: alta de instituciones + branding (Fase 24),
 # correcciones de aislamiento multi-tenant (Fase 25) y autogestión
 # de marca por el propio Director (Fase 26)... hasta Super Admin de
-# plataforma (Fase 33) y Materias/Profesores/Notas (Fase 34)
+# plataforma (Fase 33), Materias/Profesores/Notas (Fase 34) y marca
+# aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -1451,3 +1452,130 @@ sorprender a quien vuelva a validar manualmente en este mismo entorno.
   negocio, etc.) sigue igual — **más de un color personalizable y
   "mejorar el dashboard" se resuelven en la Fase 35** (ver abajo).
 
+## Fase 35 — Marca aplicada a toda la app (no solo el sidebar), tipografía por institución y dashboard rediseñado
+
+Feedback directo del cliente tras usar la Fase 26: pudo cambiar el color
+del sidebar, pero "los botones, el tipo de letra... y otras cosas" seguían
+con el turquí/tipografía de Happy Face fijos — la marca no se propagaba
+más allá de `AdminShell`. Junto con eso, pidió mejorar el aspecto del
+dashboard. Alcance acordado con el cliente (`AskUserQuestion`): reusar
+`primary_color`/`accent_color` ya existentes en **toda la app** (sin
+campos nuevos de color), tipografía desde una **lista curada de Google
+Fonts** (nunca texto libre), y dashboard con **pulido visual + gráficos
+reales**.
+
+### Por qué no había hecho falta un color de botón aparte
+
+`Button`/`Input`/`Select`/`Textarea` (en `components/ui.tsx`) nunca leían
+la marca de la institución — tenían `bg-brand-turquoise-600` fijo a fuego,
+mientras que `AdminShell` sí aplicaba `primary_color`/`accent_color` pero
+solo al fondo del sidebar y al ítem activo del menú, con estilos inline
+propios. La resolución elegida: variables CSS (`--tenant-primary`/
+`--tenant-accent`) con su valor por defecto (turquí/amarillo de Happy
+Face) declarado una sola vez en `globals.css`, y los tres Shells
+(`AdminShell`/`PortalShell`/`DocenteShell`) las sobreescriben en su
+contenedor raíz cuando la institución personalizó algo. Cascada normal de
+CSS: cualquier `Button`/`Input`/`Select` que ya existía en cualquier
+pantalla de `/admin`, `/portal` o `/docente` hereda la marca gratis, sin
+tocar cada pantalla una por una. El hover del botón primario se calcula
+con `color-mix(in srgb, var(--tenant-primary) 85%, black)` en vez de un
+segundo color fijo — no hay forma de precomputar "más oscuro" de un hex
+arbitrario elegido por el Director solo con CSS estático.
+
+### Backend
+
+- `Institution.font_family` (nullable, migración `d368be0206f6`) — guarda
+  la **clave** de una fuente de un catálogo cerrado
+  (`app.schemas.institution.FONT_CHOICES`: inter/poppins/nunito/lora/
+  roboto/merriweather/montserrat), nunca el nombre de fuente libre: el
+  frontend solo puede aplicar una fuente que haya empaquetado de
+  antemano con `next/font/google` (sin red en runtime), así que un valor
+  fuera del catálogo no tendría ninguna fuente real que mostrar —
+  rechazado con `422` igual que un color inválido.
+  `InstitutionBrandingPublic`/`InstitutionBrandingUpdate` lo exponen sin
+  tocar `update_branding` (ya aplica cualquier campo del `model_dump`
+  genéricamente).
+- 2 tests nuevos en `test_institutions.py` (guardar una fuente válida,
+  rechazar una desconocida). **222/222 tests de backend pasando**
+  (antes de la fase de asignaciones, ver arriba — el número final fue
+  224/224 con Fase 34 incluida), `ruff`/`black`/`mypy app` limpios.
+
+### Frontend
+
+- `frontend/lib/fonts.ts` (nuevo) — las 7 fuentes vía `next/font/google`,
+  cada una expone una variable CSS (`--font-inter`, etc.); todas se
+  cargan en `app/layout.tsx` (`<html className={FONT_VARIABLE_CLASSES}>`)
+  para que la variable exista en toda la app, y `fontFamilyCss(key)`
+  resuelve la clave guardada en el backend a la variable real (o
+  `undefined` si es `null`/desconocida, cayendo a la tipografía de
+  siempre).
+- `components/ui.tsx` — `Button`/`LinkButton` (variante primaria),
+  `Input`/`Textarea`/`Select` migrados de `brand-turquoise-*` fijo a
+  `var(--tenant-primary)`. `Badge` y los colores de estado (rojo/
+  amarillo semánticos de alerta/mora) **no** se tocaron a propósito: son
+  significado, no branding — un tenant con color primario rojo no debe
+  volver ambiguo un boletín en mora.
+- `AdminShell`/`PortalShell`/`DocenteShell` — el contenedor raíz de cada
+  uno declara `--tenant-primary`/`--tenant-accent`/`font-family` inline
+  a partir de la institución del usuario actual; sin personalización,
+  los tres valores caen a los defaults de `globals.css` (cero cambio
+  visual para Happy Face y cualquier institución sin marca propia).
+- `/g/[slug]/login` (login por tenant, antes de autenticar) — mismo
+  mecanismo, resuelto contra la marca pública por slug en vez de la
+  sesión.
+- `/admin/marca` — nuevo campo "Tipografía" (`<Select>` con las 7
+  opciones + "Predeterminada"), con una tarjeta de vista previa que
+  renderiza un texto de muestra en la fuente elegida.
+- `components/ui.tsx` gana `StatusBarList` — barra horizontal por
+  estado, coloreada con el mismo criterio semántico que `Badge`
+  (positivo=turquí, espera=amarillo, negativo=rojo, neutro=gris) pero en
+  hex sólido pensado para relleno de barra, no para una píldora de
+  fondo pálido. Paleta validada con
+  `dataviz/scripts/validate_palette.js` (CVD y contraste OK; el amarillo
+  usa el escalón 700, no el 500/600 del resto de la marca, porque es el
+  único que pasa 3:1 de contraste como relleno sólido). Cada barra lleva
+  su nombre de estado y su valor numérico al lado siempre — la identidad
+  nunca depende solo del color, ni falta una leyenda aparte porque cada
+  barra ya es autodescriptiva.
+- `/admin` (dashboard) rediseñado: tarjetas de indicadores con borde
+  superior de acento por tono, un ícono propio cada una (SVG inline,
+  sin sumar una librería de íconos nueva), y las dos listas de "por
+  estado" (estudiantes/matrículas) que antes eran un `<ul>` de texto
+  plano ahora son gráficos de barra reales con `StatusBarList`.
+
+### Validado
+
+- Script de Playwright ad-hoc (no committeado): Director cambia el color
+  primario a un color arbitrario (`#8E44AD`) y la tipografía a Poppins →
+  guarda → el botón real "Guardar marca" (`<Button variant="primary">`)
+  tiene `background-color` computado exactamente `rgb(142, 68, 173)`
+  (no una aproximación visual) y el `font-family` computado del sidebar
+  contiene "Poppins" — confirma que la propagación funciona de punta a
+  punta, no solo en el código. Limpieza incluida en el propio script.
+  De paso se encontró y limpió marca residual (`accent_color` en hex,
+  sin fuente) que había quedado en Happy Face de una validación manual
+  de una fase anterior sin limpiar del todo — ajeno a esta fase, no un
+  bug introducido acá.
+- Los 8 tests de Playwright committeados (Fases 13/28/30) siguen
+  pasando corridos en serie — corridos con la paralelización por
+  defecto (4 workers) 3 fallaron por contención de recursos contra el
+  mismo stack compartido, no por una regresión real (confirmado
+  corriéndolos de nuevo en serie, uno por uno y todos juntos).
+- Captura de pantalla del dashboard rediseñado confirmada visualmente
+  (jerarquía, íconos, barras por estado con valores legibles).
+
+### Sigue pendiente después de la Fase 35
+
+- El resto del inventario de la Fase 31: paginación de eventos/
+  mensajería/galería, Portal Estudiante, notificaciones de negocio,
+  `must_change_password` sin flujo que lo active, configuración
+  institucional sin endpoint, infraestructura de producción.
+- Personalización de marca sigue limitada a `primary_color`/
+  `accent_color`/`font_family` — no hay, por ejemplo, un color
+  "secundario" distinto de acento, ni personalización de radios/
+  sombras/densidad.
+- El dashboard ganó gráficos de estado (barras), pero no series de
+  tiempo (ej. ingresos por mes) — fuera de alcance de este pedido
+  puntual, candidato a una fase futura si el cliente lo pide.
+- Sin spec E2E de Playwright committeado para marca/tipografía/
+  dashboard (mismo patrón de deuda que el resto de fases recientes).

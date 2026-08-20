@@ -1,21 +1,95 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { Card, PageHeader, Spinner, formatCurrency } from "@/components/ui";
+import { Card, PageHeader, Spinner, StatusBarList, formatCurrency } from "@/components/ui";
 import { ApiError, getDashboardSummary, type DashboardSummary } from "@/lib/api";
 
-function StatTile({ label, value, tone = "turquoise" }: { label: string; value: string; tone?: "turquoise" | "yellow" | "red" }) {
-  const toneClasses: Record<string, string> = {
-    turquoise: "text-brand-turquoise-700",
-    yellow: "text-brand-yellow-600",
-    red: "text-brand-red-600",
-  };
+const TONE_STYLES: Record<
+  "turquoise" | "yellow" | "red",
+  { border: string; iconBg: string; iconText: string }
+> = {
+  turquoise: { border: "border-t-brand-turquoise-600", iconBg: "bg-brand-turquoise-50", iconText: "text-brand-turquoise-700" },
+  yellow: { border: "border-t-brand-yellow-500", iconBg: "bg-brand-yellow-50", iconText: "text-brand-yellow-700" },
+  red: { border: "border-t-brand-red-600", iconBg: "bg-brand-red-50", iconText: "text-brand-red-700" },
+};
+
+function StatTile({
+  label,
+  value,
+  tone = "turquoise",
+  icon,
+}: {
+  label: string;
+  value: string;
+  tone?: "turquoise" | "yellow" | "red";
+  icon: ReactNode;
+}) {
+  const styles = TONE_STYLES[tone];
   return (
-    <Card>
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${toneClasses[tone]}`}>{value}</p>
+    <Card className={`border-t-4 ${styles.border}`}>
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-sm text-gray-500">{label}</p>
+          <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
+        </div>
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${styles.iconBg} ${styles.iconText}`}>
+          {icon}
+        </div>
+      </div>
     </Card>
+  );
+}
+
+function StudentsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+      <path
+        d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20a8 8 0 0 1 16 0"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 7v5l3 3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function AlertIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+      <path
+        d="M12 3 2 20h20L12 3Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M12 10v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="17" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CoinIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M9.5 9.5c0-1 .9-1.8 2.5-1.8s2.5.8 2.5 1.8-1 1.5-2.5 1.8c-1.5.3-2.5.9-2.5 1.9s1 1.8 2.5 1.8 2.5-.7 2.5-1.7M12 6.5v11"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 
@@ -47,34 +121,32 @@ export default function AdminDashboardPage() {
       {summary && (
         <div className="mt-6 flex flex-col gap-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatTile label="Estudiantes activos" value={String(summary.total_active_students)} />
+            <StatTile label="Estudiantes activos" value={String(summary.total_active_students)} icon={<StudentsIcon />} />
             <StatTile
               label="Mensualidades abiertas"
               value={String(summary.cartera.open_charges_count)}
               tone="yellow"
+              icon={<ClockIcon />}
             />
             <StatTile
               label="En mora"
               value={String(summary.cartera.overdue_count)}
               tone={summary.cartera.overdue_count > 0 ? "red" : "turquoise"}
+              icon={<AlertIcon />}
             />
             <StatTile
               label="Ingresos del mes"
               value={formatCurrency(summary.payments_this_month.total)}
+              icon={<CoinIcon />}
             />
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
               <h2 className="font-semibold text-gray-900">Estudiantes por estado</h2>
-              <ul className="mt-3 space-y-2">
-                {Object.entries(summary.students_by_status).map(([status, count]) => (
-                  <li key={status} className="flex items-center justify-between text-sm">
-                    <span className="text-gray-600">{status}</span>
-                    <span className="font-semibold text-gray-900">{count}</span>
-                  </li>
-                ))}
-              </ul>
+              <StatusBarList
+                data={Object.entries(summary.students_by_status).map(([label, value]) => ({ label, value }))}
+              />
             </Card>
 
             <Card>
@@ -84,14 +156,9 @@ export default function AdminDashboardPage() {
                   No hay matrículas para el año marcado como actual.
                 </p>
               ) : (
-                <ul className="mt-3 space-y-2">
-                  {Object.entries(summary.enrollments_by_status).map(([status, count]) => (
-                    <li key={status} className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">{status}</span>
-                      <span className="font-semibold text-gray-900">{count}</span>
-                    </li>
-                  ))}
-                </ul>
+                <StatusBarList
+                  data={Object.entries(summary.enrollments_by_status).map(([label, value]) => ({ label, value }))}
+                />
               )}
             </Card>
           </div>

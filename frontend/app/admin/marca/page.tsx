@@ -3,7 +3,7 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { AdminShell } from "@/components/AdminShell";
 import { Logo } from "@/components/Logo";
-import { Alert, Button, Card, Field, Input, PageHeader, Spinner } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import {
   ApiError,
   updateInstitutionBranding,
@@ -11,6 +11,7 @@ import {
   type InstitutionBranding,
   type InstitutionBrandingUpdate,
 } from "@/lib/api";
+import { FONT_OPTIONS, fontFamilyCss } from "@/lib/fonts";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
@@ -25,6 +26,7 @@ type FormState = {
   logoUrl: string;
   primaryColor: string;
   accentColor: string;
+  fontFamily: string;
 };
 
 function validate(form: FormState): string | null {
@@ -65,6 +67,7 @@ function BrandingForm({ institution }: { institution: InstitutionBranding }) {
     logoUrl: hasUploadedLogo ? "" : (institution.logo_url ?? ""),
     primaryColor: institution.primary_color ?? "",
     accentColor: institution.accent_color ?? "",
+    fontFamily: institution.font_family ?? "",
   });
   // Solo se manda `logo_url` en el PATCH si el Director tocó ese campo a
   // propósito — si no, guardar nada más que un color no debe pisar (y
@@ -109,6 +112,7 @@ function BrandingForm({ institution }: { institution: InstitutionBranding }) {
       const payload: InstitutionBrandingUpdate = {
         primary_color: form.primaryColor || null,
         accent_color: form.accentColor || null,
+        font_family: form.fontFamily || null,
       };
       if (logoUrlTouched) {
         payload.logo_url = form.logoUrl || null;
@@ -193,6 +197,20 @@ function BrandingForm({ institution }: { institution: InstitutionBranding }) {
               </div>
             </Field>
 
+            <Field label="Tipografía" hint="Se aplica en el panel, el portal de acudientes y la pantalla de inicio de sesión.">
+              <Select
+                value={form.fontFamily}
+                onChange={(e) => setForm({ ...form, fontFamily: e.target.value })}
+              >
+                <option value="">Predeterminada (Happy Face)</option>
+                {FONT_OPTIONS.map((f) => (
+                  <option key={f.key} value={f.key}>
+                    {f.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
             {error && <Alert>{error}</Alert>}
             {success && <Alert variant="success">Marca actualizada. Recargando...</Alert>}
 
@@ -221,6 +239,12 @@ function BrandingForm({ institution }: { institution: InstitutionBranding }) {
               style={{ backgroundColor: form.accentColor || "#eab308" }}
             >
               Ítem activo del menú (color de acento)
+            </div>
+            <div
+              className="rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-800"
+              style={{ fontFamily: fontFamilyCss(form.fontFamily || null) }}
+            >
+              Así se ve la tipografía elegida.
             </div>
           </div>
         </Card>

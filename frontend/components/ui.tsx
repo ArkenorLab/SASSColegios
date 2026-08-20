@@ -9,8 +9,15 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" }) {
   const variants: Record<string, string> = {
+    // Color de marca (Fase 35): `--tenant-primary` cae al turquí de Happy
+    // Face por defecto (ver `globals.css`) — una institución con
+    // `primary_color` propio lo hereda acá gratis, sin tocar este archivo,
+    // porque `AdminShell`/`PortalShell`/`DocenteShell` sobreescriben la
+    // variable en su contenedor. El hover se calcula con `color-mix` en vez
+    // de un segundo color fijo: no hay forma de precomputar "más oscuro" de
+    // un hex arbitrario elegido por el Director solo con CSS estático.
     primary:
-      "bg-brand-turquoise-600 text-white hover:bg-brand-turquoise-700 focus-visible:outline-brand-turquoise-600",
+      "bg-[var(--tenant-primary)] text-white hover:bg-[color-mix(in_srgb,var(--tenant-primary)_85%,black)] focus-visible:outline-[var(--tenant-primary)]",
     secondary:
       "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 focus-visible:outline-gray-400",
     danger: "bg-brand-red-600 text-white hover:bg-brand-red-700 focus-visible:outline-brand-red-600",
@@ -35,7 +42,8 @@ export function LinkButton({
   children: ReactNode;
 }) {
   const variants: Record<string, string> = {
-    primary: "bg-brand-turquoise-600 text-white hover:bg-brand-turquoise-700",
+    primary:
+      "bg-[var(--tenant-primary)] text-white hover:bg-[color-mix(in_srgb,var(--tenant-primary)_85%,black)]",
     secondary: "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50",
     danger: "bg-brand-red-600 text-white hover:bg-brand-red-700",
   };
@@ -61,7 +69,7 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500 ${props.className ?? ""}`}
+      className={`w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-[var(--tenant-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--tenant-primary)] ${props.className ?? ""}`}
     />
   );
 }
@@ -70,7 +78,7 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea
       {...props}
-      className={`w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500 ${props.className ?? ""}`}
+      className={`w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-[var(--tenant-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--tenant-primary)] ${props.className ?? ""}`}
     />
   );
 }
@@ -79,7 +87,7 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
       {...props}
-      className={`w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500 ${props.className ?? ""}`}
+      className={`w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-[var(--tenant-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--tenant-primary)] ${props.className ?? ""}`}
     />
   );
 }
@@ -137,6 +145,68 @@ export function Badge({ children }: { children: string }) {
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}`}>
       {children}
     </span>
+  );
+}
+
+// Mismo agrupamiento semántico que `BADGE_COLORS` (positivo/espera/negativo/
+// neutro), pero en hex sólido para usar como relleno de barra — el 100/700
+// de Tailwind pensado para un fondo de píldora se ve demasiado pálido como
+// relleno de barra completo. El amarillo usa el escalón 700 (no 500/600,
+// como el resto de la marca) porque es el único que pasa contraste 3:1
+// contra un fondo claro como relleno sólido (validado con
+// `dataviz/scripts/validate_palette.js`).
+const STATUS_BAR_FILL: Record<string, string> = {
+  ACTIVO: "#148B83",
+  MATRICULADO: "#148B83",
+  PAGADA: "#148B83",
+  PROGRAMADO: "#148B83",
+  APROBADO: "#148B83",
+  SUBIDO: "#148B83",
+  EXITO: "#148B83",
+  PREINSCRITO: "#B8850C",
+  PENDIENTE: "#B8850C",
+  PRE_MATRICULA: "#B8850C",
+  PARCIAL: "#B8850C",
+  RETIRADO: "#C73830",
+  VENCIDA: "#C73830",
+  CANCELADO: "#C73830",
+  CANCELADA: "#C73830",
+  ANULADA: "#C73830",
+  ANULADO: "#C73830",
+  RECHAZADO: "#C73830",
+  SUSPENDIDO: "#C73830",
+  FALLO: "#C73830",
+  GRADUADO: "#6B7280",
+  FINALIZADO: "#6B7280",
+};
+
+/**
+ * Barra horizontal por estado (dashboard) — cada estado ya es un color
+ * "reservado" (mismo criterio que `Badge`, ver SECURITY.md/dataviz: colores
+ * de estado nunca se reciclan como si fueran una serie más), así que no
+ * hace falta una leyenda aparte: cada barra ya lleva su nombre de estado al
+ * lado, la identidad nunca depende solo del color.
+ */
+export function StatusBarList({ data }: { data: { label: string; value: number }[] }) {
+  const max = Math.max(1, ...data.map((d) => d.value));
+  return (
+    <div className="mt-3 flex flex-col gap-2.5">
+      {data.map((d) => (
+        <div key={d.label} className="flex items-center gap-3 text-sm">
+          <span className="w-32 shrink-0 truncate text-gray-600">{d.label}</span>
+          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+            <div
+              className="h-full rounded-r-full"
+              style={{
+                width: `${Math.round((d.value / max) * 100)}%`,
+                backgroundColor: STATUS_BAR_FILL[d.label] ?? "#6B7280",
+              }}
+            />
+          </div>
+          <span className="w-8 shrink-0 text-right font-semibold text-gray-900">{d.value}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

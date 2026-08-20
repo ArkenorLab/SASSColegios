@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { logout } from "@/lib/api";
+import { fontFamilyCss } from "@/lib/fonts";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import { Spinner } from "@/components/ui";
 
@@ -47,7 +48,16 @@ export function PortalShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div
+      className="min-h-screen bg-gray-50"
+      style={
+        {
+          "--tenant-primary": institution.primary_color || undefined,
+          "--tenant-accent": institution.accent_color || undefined,
+          fontFamily: fontFamilyCss(institution.font_family),
+        } as CSSProperties
+      }
+    >
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <Link href="/portal">

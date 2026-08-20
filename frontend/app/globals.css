@@ -34,3 +34,14 @@ body {
   background-color: #ffffff;
   color: #1f2937;
 }
+
+/* Variables de marca por tenant (Fase 35) — por defecto el turquí/amarillo
+   de Happy Face, así que sin institución (páginas públicas, `/plataforma`)
+   o para una institución que no personalizó nada, todo se ve exactamente
+   igual que antes. `AdminShell`/`PortalShell`/`DocenteShell` las
+   sobreescriben inline cuando la institución sí definió `primary_color`/
+   `accent_color` — cascada normal de CSS, sin JS adicional en cada botón. */
+:root {
+  --tenant-primary: var(--color-brand-turquoise-600);
+  --tenant-accent: var(--color-brand-yellow-500);
+}

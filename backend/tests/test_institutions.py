@@ -209,6 +209,23 @@ async def test_director_can_update_own_branding(client: AsyncClient) -> None:
     assert branding_response.json()["accent_color"] == "#FFC93C"
 
 
+async def test_director_can_set_font_family(client: AsyncClient) -> None:
+    await _as_director(client)
+
+    response = await client.patch("/api/v1/institutions/me", json={"font_family": "poppins"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["font_family"] == "poppins"
+
+
+async def test_update_branding_rejects_unknown_font_family(client: AsyncClient) -> None:
+    await _as_director(client)
+
+    response = await client.patch("/api/v1/institutions/me", json={"font_family": "comic-sans"})
+
+    assert response.status_code == 422
+
+
 async def test_update_branding_is_partial(client: AsyncClient) -> None:
     await _as_director(client)
     await client.patch("/api/v1/institutions/me", json={"primary_color": "#148B83"})

@@ -4,12 +4,14 @@ export type InstitutionBranding = {
   logo_url: string | null;
   primary_color: string | null;
   accent_color: string | null;
+  font_family: string | null;
 };
 
 export type InstitutionBrandingUpdate = {
   logo_url?: string | null;
   primary_color?: string | null;
   accent_color?: string | null;
+  font_family?: string | null;
 };
 
 export type CurrentUser = {

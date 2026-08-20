@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState, type FormEvent } from "react";
+import { use, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
@@ -11,6 +11,7 @@ import {
   login,
   type InstitutionBranding,
 } from "@/lib/api";
+import { fontFamilyCss } from "@/lib/fonts";
 import { Spinner } from "@/components/ui";
 
 export default function TenantLoginPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -67,14 +68,22 @@ export default function TenantLoginPage({ params }: { params: Promise<{ slug: st
     );
   }
 
+  const tenantStyle = {
+    "--tenant-primary": branding.primary_color || undefined,
+    fontFamily: fontFamilyCss(branding.font_family),
+  } as CSSProperties;
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-8 bg-gray-50 p-6">
+    <main
+      className="flex min-h-screen flex-col items-center justify-center gap-8 bg-gray-50 p-6"
+      style={tenantStyle}
+    >
       <Logo size="lg" name={branding.name} logoUrl={branding.logo_url} primaryColor={branding.primary_color} />
 
       <form
         onSubmit={handleSubmit}
         className="flex w-full max-w-sm flex-col gap-4 rounded-lg border border-t-4 border-gray-100 bg-white p-8 shadow-md"
-        style={branding.primary_color ? { borderTopColor: branding.primary_color } : undefined}
+        style={{ borderTopColor: "var(--tenant-primary)" }}
       >
         <h1 className="text-xl font-semibold text-gray-900">Iniciar sesión</h1>
 
@@ -86,7 +95,7 @@ export default function TenantLoginPage({ params }: { params: Promise<{ slug: st
             autoComplete="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500"
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-[var(--tenant-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--tenant-primary)]"
           />
         </label>
 
@@ -98,7 +107,7 @@ export default function TenantLoginPage({ params }: { params: Promise<{ slug: st
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand-turquoise-500 focus:outline-none focus:ring-1 focus:ring-brand-turquoise-500"
+            className="rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-[var(--tenant-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--tenant-primary)]"
           />
         </label>
 
@@ -116,8 +125,7 @@ export default function TenantLoginPage({ params }: { params: Promise<{ slug: st
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-md px-4 py-2 text-sm font-medium text-white transition disabled:opacity-50"
-          style={{ backgroundColor: branding.primary_color ?? "var(--color-brand-turquoise-600)" }}
+          className="rounded-md bg-[var(--tenant-primary)] px-4 py-2 text-sm font-medium text-white transition hover:bg-[color-mix(in_srgb,var(--tenant-primary)_85%,black)] disabled:opacity-50"
         >
           {submitting ? "Ingresando..." : "Ingresar"}
         </button>

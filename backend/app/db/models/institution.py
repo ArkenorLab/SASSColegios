@@ -43,6 +43,13 @@ class Institution(Base, TimestampMixin):
     # donde el color primario ya ocupa el fondo y un segundo tono hace
     # falta para que algo siga contrastando (ver AdminShell).
     accent_color: Mapped[str | None] = mapped_column(String(7), default=None)
+    # Tipografía (Fase 35) — guarda la CLAVE de una fuente de un catálogo
+    # cerrado (ver `app.services.institutions.FONT_CHOICES`), nunca el
+    # nombre de fuente libre: permitir texto arbitrario abriría la puerta a
+    # una fuente inexistente (layout roto en silencio) sin ganar nada, ya
+    # que el frontend de todos modos solo puede aplicar una fuente que haya
+    # empaquetado de antemano (`next/font/google`, sin red en runtime).
+    font_family: Mapped[str | None] = mapped_column(String(20), default=None)
 
     academic_years: Mapped[list["AcademicYear"]] = relationship(back_populates="institution")
     grades: Mapped[list["Grade"]] = relationship(back_populates="institution")

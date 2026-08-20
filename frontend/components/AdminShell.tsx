@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Logo } from "@/components/Logo";
 import { logout } from "@/lib/api";
+import { fontFamilyCss } from "@/lib/fonts";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import { Spinner } from "@/components/ui";
 
@@ -13,6 +14,7 @@ const NAV_ITEMS = [
   { href: "/admin/estudiantes", label: "Estudiantes" },
   { href: "/admin/acudientes", label: "Acudientes" },
   { href: "/admin/academico", label: "Académico" },
+  { href: "/admin/materias", label: "Materias" },
   { href: "/admin/matriculas", label: "Matrículas" },
   { href: "/admin/cartera", label: "Cartera" },
   { href: "/admin/boletines", label: "Boletines" },
@@ -58,7 +60,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div
+      className="flex min-h-screen"
+      style={
+        {
+          "--tenant-primary": institution.primary_color || undefined,
+          "--tenant-accent": institution.accent_color || undefined,
+          fontFamily: fontFamilyCss(institution.font_family),
+        } as CSSProperties
+      }
+    >
       <aside
         className={`flex w-60 flex-col border-r border-gray-200 text-white ${
           institution.primary_color ? "" : "bg-brand-turquoise-700"
