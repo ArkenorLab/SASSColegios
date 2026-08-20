@@ -139,7 +139,7 @@ async def test_forgot_password_then_reset_allows_login_with_new_password(
 
     # El "envío" de correo en desarrollo escribe al log (ver
     # app.infrastructure.email.ConsoleEmailSender) — se extrae el token de ahí.
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 1 hora): ")[-1].strip().rstrip("'\"")
 
     reset_response = await client.post(

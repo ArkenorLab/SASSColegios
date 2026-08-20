@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import { Logo } from "@/components/Logo";
+import { NotificationBell } from "@/components/NotificationBell";
 import { logout } from "@/lib/api";
 import { fontFamilyCss } from "@/lib/fonts";
 import { useCurrentUser } from "@/lib/useCurrentUser";
@@ -59,6 +60,7 @@ export function DocenteShell({ children }: { children: ReactNode }) {
             <Logo name={institution.name} logoUrl={institution.logo_url} primaryColor={institution.primary_color} />
           </Link>
           <nav className="flex items-center gap-4">
+            <NotificationBell />
             <span className="hidden text-sm text-gray-500 sm:inline">{state.user.email}</span>
             <Link
               href="/cambiar-contrasena"

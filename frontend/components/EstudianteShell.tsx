@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import { Logo } from "@/components/Logo";
+import { NotificationBell } from "@/components/NotificationBell";
 import { logout } from "@/lib/api";
 import { fontFamilyCss } from "@/lib/fonts";
 import { useCurrentUser } from "@/lib/useCurrentUser";
@@ -89,6 +90,7 @@ export function EstudianteShell({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
+            <NotificationBell />
             <span className="hidden text-sm text-gray-500 sm:inline">{state.user.email}</span>
             <Link
               href="/cambiar-contrasena"

@@ -7,8 +7,8 @@
 # plataforma (Fase 33), Materias/Profesores/Notas (Fase 34), marca
 # aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35),
 # paginación de eventos/mensajería/galería (Fase 36), forzar cambio de
-# contraseña + configuración institucional (Fase 37) y Portal Estudiante
-# (Fase 38)
+# contraseña + configuración institucional (Fase 37), Portal Estudiante
+# (Fase 38) y Notificaciones de negocio (Fase 39)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -1870,8 +1870,143 @@ corridos en serie (los 10 preexistentes + este archivo).
 
 ### Sigue pendiente después de la Fase 38
 
-Notificaciones de negocio e infraestructura de producción — ambos
+~~Notificaciones de negocio~~ e infraestructura de producción — ambos
 necesitan una decisión de alcance con el cliente antes de construirse.
 El resto del inventario de la Fase 31: `must_change_password`/
 configuración institucional ya resueltos (Fase 37); paginación de
-eventos/mensajería/galería ya resuelta (Fase 36).
+eventos/mensajería/galería ya resuelta (Fase 36). Notificaciones de
+negocio: construidas en la Fase 39.
+
+## Fase 39 — Notificaciones de negocio
+
+La sección 23 del requerimiento pedía "preparar arquitectura" para
+notificaciones internas + email (WhatsApp/Push explícitamente
+"futuro"), con ejemplos concretos: nuevo boletín, nuevo mensaje,
+mensualidad generada/vencida, evento próximo, documento pendiente. El
+modelo `Notification` existía desde el esquema inicial pero sin un solo
+uso real en toda la base de código — esta fase le construyó encima el
+feed interno, el canal de email, y cableó los disparadores con
+audiencia resoluble sin necesitar un scheduler nuevo.
+
+### Diseño: reutilizar el patrón de "recalcular al acceder", no un cron
+
+`billing_service.refresh_overdue_charges` ya resolvía "mensualidad
+vencida" sin un cron real (se recalcula cada vez que alguien pide
+cartera/refresca, política ya aprobada — ver `ARCHITECTURE.md`). Se
+reusó exactamente ese mismo punto para notificar en el momento en que
+un cargo pasa a `VENCIDA`, en vez de agregar infraestructura de tareas
+programadas nueva solo para esto. "Evento próximo" (un recordatorio
+N días antes) sí necesitaría un scheduler real que este stack no tiene
+— se implementó en su lugar "nuevo evento" (aviso inmediato a la
+audiencia del evento en el momento de crearlo), y se dejó "documento
+pendiente" sin disparador propio: no hay un momento único y claro en el
+dominio actual para dispararlo (a diferencia de los otros cinco), así
+que se prefirió no inventar uno en vez de forzar un mal ajuste.
+
+### El obstáculo real: notificar "a todos los DIRECTOR" no escala igual en dev que en producción
+
+La primera versión de `notify_many` hacía un `INSERT` + `flush` por
+destinatario dentro de un loop. En producción una institución tiene
+unos pocos DIRECTOR — pero la institución "happy-face" sembrada
+acumula **690 cuentas DIRECTOR** de meses de corridas de tests
+(`create_user(role_name="DIRECTOR")` nunca se limpia entre corridas,
+característica ya conocida de este entorno). Enviar un solo mensaje
+como Acudiente pasó a disparar 690 round-trips secuenciales a la base,
+suficientemente lento como para que specs de Playwright completamente
+ajenas a mensajería (`admin-core-flows`, `matricula-wizard`) empezaran
+a fallar por `networkidle`/timeout al competir por el pool de
+conexiones del engine async. Corregido reescribiendo `notify_many` para
+un único `INSERT` masivo (`sqlalchemy.insert(Notification)` con una
+lista de filas) en vez de N inserciones individuales — el mismo cambio
+que ya hizo repetible el patrón "una acción, un round-trip" en otras
+fases. El envío de email sigue siendo un loop (best-effort, nunca
+bloquea la notificación interna si falla), pero ya no hace un INSERT
+por cada vuelta.
+
+### Otro hallazgo: mis propios correos de "envío" rompían un patrón de test compartido por 14 archivos
+
+Muchos tests (`test_authorization.py`, `test_events.py`,
+`test_guardians.py`, etc.) extraen un token de activación con
+`next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in
+line)` — el **primer** renglón que matchea. Con las notificaciones por
+email de esta fase, una acción anterior en el mismo test (ej. crear un
+evento público) ahora también deja renglones "[DEV EMAIL]" en el log
+*antes* del correo de activación real, así que ese `next(...)` empezó a
+devolver el correo equivocado. Corregido en los 14 archivos
+cambiando el patrón a la **última** coincidencia
+(`reversed(caplog.text.splitlines())`) — válido en todos los casos
+porque la extracción siempre ocurre inmediatamente después de la
+acción que dispara el correo que se quiere leer, nunca antes.
+
+### Backend
+
+- `Notification` gana `read_at` (nullable) — cada notificación es de un
+  solo usuario, a diferencia de `Message`/`MessageRead` no hace falta
+  una tabla de lectura aparte. Migración `a1c2e3f4b5d6`.
+- `app.repositories.notifications` / `app.services.notifications`
+  (nuevos): `notify_many` (INSERT masivo + email best-effort),
+  `list_notifications`, `get_unread_count`, `mark_as_read`,
+  `mark_all_as_read`. `mark_as_read`/`mark_all_as_read` confirman su
+  propia transacción (mismo motivo que
+  `messaging_service.mark_conversation_read`: no pasan por
+  `record_audit_event`).
+- `GET/POST /notifications*` (nuevo router) — cualquier cuenta
+  autenticada ve **solo las suyas** (`user_id` del token de sesión), sin
+  necesitar ningún permiso de rol nuevo.
+- Disparadores cableados dentro de los servicios existentes (mismo
+  punto donde ya se llama `record_audit_event`, misma transacción):
+  `messaging_service.send_message` (a la Dirección si escribió un
+  Acudiente, al Acudiente participante si escribió Dirección),
+  `billing_service.create_charge` (mensualidad generada) y
+  `refresh_overdue_charges` (mensualidad vencida, al transicionar a
+  `VENCIDA`), `reports_service.upload_report` (nuevo boletín),
+  `events_service.create_event` (nuevo evento, audiencia resuelta según
+  `visibility` — reverso de los filtros de visibilidad SQL ya
+  existentes de la Fase 36/38: `PUBLICO`→Padres+Estudiantes,
+  `SOLO_PADRES`→solo Padres, `CURSOS_ESPECIFICOS`→acudientes/estudiantes
+  matriculados en esos cursos).
+- `guardians_repo.list_user_ids_for_student`,
+  `enrollments_repo.list_guardian_user_ids_for_courses`/
+  `list_student_user_ids_for_courses`, `users_repo.list_emails_by_ids`
+  (nuevos) — resuelven audiencia sin N+1.
+- `test_notifications.py` (nuevo, 8 tests: mensaje→notifica al otro
+  lado, marcar leída/todas, anti-IDOR de marcar-como-leída ajena,
+  mensualidad generada/vencida, boletín nuevo, evento `SOLO_PADRES`
+  excluye Estudiante). **253/253 tests de backend pasando**,
+  `ruff`/`black`/`mypy app` limpios (127 archivos).
+
+### Frontend
+
+- `components/NotificationBell.tsx` (nuevo) — campana con contador de
+  no leídas (poll cada 30s), panel desplegable, marcar una o todas como
+  leídas. Se ancla `left-0` en el sidebar oscuro de `AdminShell` (queda
+  cerca del borde izquierdo de la pantalla; anclar a la derecha lo
+  sacaba del viewport) y `right-0` en el header claro de
+  `PortalShell`/`DocenteShell`/`EstudianteShell`.
+- Cableado en los 4 shells.
+
+### Validado
+
+`frontend/e2e/notifications.spec.ts` (nuevo, committeado): un Acudiente
+le escribe a Dirección, el Director ve subir el contador y lee el
+mensaje en la campana. **13/13 tests de Playwright pasando** corridos
+en serie — corridos en paralelo (el `workers` por defecto de Playwright,
+no `fullyParallel`) se vieron fallas intermitentes preexistentes por
+carreras entre specs sobre las mismas cuentas sembradas
+(`director@happyface.internal`/`padre@happyface.internal`), confirmado
+corriendo el mismo lote con `--workers=1` sin ninguna falla — no es una
+regresión de esta fase.
+
+### Sigue pendiente después de la Fase 39
+
+Infraestructura de producción — necesita que el cliente elija
+proveedor/dominio y entregue credenciales antes de poder ejecutarse
+(deploy/monitoreo ya documentados y probados en dev, nunca contra un
+VPS real). Mensajería Docente↔Padre/Docente↔Estudiante/
+Director↔Docente (`requerimientos.md` §22, marcada "posteriormente",
+nunca construida). Super Admin de plataforma incompleto desde la Fase
+33 (no edita instituciones ni crea otros Super Admin). Cobertura E2E
+floja en roles/usuarios/auditoría/certificados/materias(admin)/
+plataforma/configuración. Logo de marca (Fase 29) no llega a los PDFs
+de certificados/boletines, que siguen con un placeholder. `SECURITY.md`
+desactualizado desde la Fase 30.

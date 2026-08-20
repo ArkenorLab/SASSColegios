@@ -194,7 +194,7 @@ async def test_padre_sees_only_their_child_enrollment(client: AsyncClient, caplo
     )
     await client.post(f"/api/v1/guardians/{guardian_id}/create-account")
 
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
     await client.post(
         "/api/v1/auth/activate-account", json={"token": token, "password": "ClaveMadre123!"}

@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.enums import AuditResult
 from app.db.models import Report, Student, User
 from app.infrastructure.storage import get_file_storage
+from app.repositories import guardians as guardians_repo
 from app.repositories import reports as reports_repo
+from app.services import notifications as notifications_service
 from app.services.audit import record_audit_event
 
 
@@ -41,6 +43,21 @@ async def upload_report(
     )
     db.add(report)
     await db.flush()
+
+    guardian_user_ids = await guardians_repo.list_user_ids_for_student(db, student.id)
+    await notifications_service.notify_many(
+        db,
+        user_ids=guardian_user_ids,
+        type_="NUEVO_BOLETIN",
+        payload={
+            "report_id": report.id,
+            "student_id": student.id,
+            "summary": (
+                f"Hay un nuevo boletín disponible para {student.first_name} "
+                f"{student.last_name}."
+            ),
+        },
+    )
 
     await record_audit_event(
         db,

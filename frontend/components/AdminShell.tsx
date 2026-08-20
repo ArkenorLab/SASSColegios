@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import { Logo } from "@/components/Logo";
+import { NotificationBell } from "@/components/NotificationBell";
 import { logout } from "@/lib/api";
 import { fontFamilyCss } from "@/lib/fonts";
 import { useCurrentUser } from "@/lib/useCurrentUser";
@@ -77,12 +78,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
         }`}
         style={institution.primary_color ? { backgroundColor: institution.primary_color } : undefined}
       >
-        <div className="px-5 py-5">
+        <div className="flex items-center justify-between px-5 py-5">
           {/* Sin `primaryColor` a propósito: la insignia ya contrasta
               (amarillo) contra el fondo turquí por defecto — si el fondo
               del sidebar de abajo pasa a ser el color del tenant, pintar
               la insignia del mismo color la dejaría invisible. */}
           <Logo dark size="sm" name={institution.name} logoUrl={institution.logo_url} />
+          <NotificationBell dark />
         </div>
         <nav className="flex-1 space-y-1 px-3">
           {NAV_ITEMS.map((item) => {

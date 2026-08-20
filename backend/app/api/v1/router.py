@@ -14,6 +14,7 @@ from app.api.v1 import (
     guardians,
     institutions,
     messaging,
+    notifications,
     platform,
     reports,
     roles,
@@ -37,6 +38,7 @@ api_router.include_router(dashboard.router)
 api_router.include_router(events.router)
 api_router.include_router(messaging.router)
 api_router.include_router(gallery.router)
+api_router.include_router(notifications.router)
 api_router.include_router(users.router)
 api_router.include_router(roles.router)
 api_router.include_router(audit.router)

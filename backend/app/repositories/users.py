@@ -47,6 +47,13 @@ async def get_by_id_with_role(db: AsyncSession, user_id: int) -> User | None:
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+async def list_emails_by_ids(db: AsyncSession, user_ids: list[int]) -> list[str]:
+    if not user_ids:
+        return []
+    stmt = select(User.email).where(User.id.in_(user_ids))
+    return [row[0] for row in (await db.execute(stmt)).all()]
+
+
 async def get_by_email(db: AsyncSession, email: str) -> User | None:
     stmt = select(User).options(selectinload(User.institution)).where(User.email == email)
     return (await db.execute(stmt)).scalar_one_or_none()

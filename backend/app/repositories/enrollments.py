@@ -9,6 +9,7 @@ from app.db.models import (
     Enrollment,
     EnrollmentDocument,
     Grade,
+    Guardian,
     Student,
     StudentGuardian,
 )
@@ -123,6 +124,51 @@ async def list_course_ids_for_student(db: AsyncSession, student_id: int) -> set[
     """
     stmt = select(Enrollment.course_id).where(
         Enrollment.student_id == student_id, Enrollment.deleted_at.is_(None)
+    )
+    return {row[0] for row in (await db.execute(stmt)).all()}
+
+
+async def list_guardian_user_ids_for_courses(db: AsyncSession, course_ids: set[int]) -> set[int]:
+    """Cuentas de los acudientes con al menos un hijo matriculado (no
+
+    eliminado) en alguno de estos cursos — usado para el reparto de
+    notificaciones de eventos `CURSOS_ESPECIFICOS` (Fase 39), reverso de
+    `list_course_ids_for_guardian`.
+    """
+    if not course_ids:
+        return set()
+    stmt = (
+        select(Guardian.user_id)
+        .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+        .join(Student, Student.id == StudentGuardian.student_id)
+        .join(Enrollment, Enrollment.student_id == Student.id)
+        .where(
+            Enrollment.course_id.in_(course_ids),
+            Enrollment.deleted_at.is_(None),
+            Guardian.user_id.is_not(None),
+        )
+        .distinct()
+    )
+    return {row[0] for row in (await db.execute(stmt)).all()}
+
+
+async def list_student_user_ids_for_courses(db: AsyncSession, course_ids: set[int]) -> set[int]:
+    """Cuentas propias de estudiantes (Fase 38) matriculados en alguno de
+
+    estos cursos — mismo uso que `list_guardian_user_ids_for_courses` pero
+    para notificar directamente al propio estudiante, no a su acudiente.
+    """
+    if not course_ids:
+        return set()
+    stmt = (
+        select(Student.user_id)
+        .join(Enrollment, Enrollment.student_id == Student.id)
+        .where(
+            Enrollment.course_id.in_(course_ids),
+            Enrollment.deleted_at.is_(None),
+            Student.user_id.is_not(None),
+        )
+        .distinct()
     )
     return {row[0] for row in (await db.execute(stmt)).all()}
 

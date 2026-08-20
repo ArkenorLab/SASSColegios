@@ -10,7 +10,9 @@ from app.db.enums import AdjustmentType, AuditResult, PaymentStatus, TuitionChar
 from app.db.models import DiscountSurcharge, Payment, PaymentConcept, Student, TuitionCharge, User
 from app.domain.billing import DEFAULT_GRACE_DAYS, summarize_charge
 from app.repositories import billing as billing_repo
+from app.repositories import guardians as guardians_repo
 from app.repositories import settings as settings_repo
+from app.services import notifications as notifications_service
 from app.services.audit import record_audit_event
 
 
@@ -61,6 +63,21 @@ async def create_charge(
     # con MissingGreenlet en AsyncSession. El llamador debe volver a pedir el
     # cargo vía `billing_repo.get_charge` (con `selectinload`) antes de
     # serializarlo — mismo patrón que ya usa `enrollments` para sus documentos.
+
+    guardian_user_ids = await guardians_repo.list_user_ids_for_student(db, student.id)
+    await notifications_service.notify_many(
+        db,
+        user_ids=guardian_user_ids,
+        type_="MENSUALIDAD_GENERADA",
+        payload={
+            "charge_id": charge.id,
+            "student_id": student.id,
+            "summary": (
+                f"Se generó una nueva mensualidad para {student.first_name} "
+                f"{student.last_name}."
+            ),
+        },
+    )
 
     await record_audit_event(
         db,
@@ -232,6 +249,20 @@ async def refresh_overdue_charges(db: AsyncSession, *, institution_id: int) -> i
         if charge.status != new_status:
             charge.status = new_status
             updated += 1
+            if new_status == TuitionChargeStatus.VENCIDA:
+                guardian_user_ids = await guardians_repo.list_user_ids_for_student(
+                    db, charge.student_id
+                )
+                await notifications_service.notify_many(
+                    db,
+                    user_ids=guardian_user_ids,
+                    type_="MENSUALIDAD_VENCIDA",
+                    payload={
+                        "charge_id": charge.id,
+                        "student_id": charge.student_id,
+                        "summary": "Una mensualidad venció sin pago registrado.",
+                    },
+                )
 
     await db.commit()
     return updated

@@ -67,7 +67,7 @@ async def _create_and_activate_guardian(
     )
     await client.post(f"/api/v1/guardians/{guardian_id}/create-account")
 
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
     await client.post(
         "/api/v1/auth/activate-account", json={"token": token, "password": "ClavePadre123!"}
@@ -88,7 +88,7 @@ async def _activate_student_account(
     create_response = await client.post(f"/api/v1/students/{student_id}/create-account")
     assert create_response.status_code == 200
 
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
     activate_response = await client.post(
         "/api/v1/auth/activate-student-account",

@@ -37,7 +37,7 @@ async def _signup_and_login_second_institution(
         },
     )
     assert signup_response.status_code == 201
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
     activate_response = await client.post(
         "/api/v1/auth/activate-staff-account",

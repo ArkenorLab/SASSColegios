@@ -58,7 +58,7 @@ async def test_invite_and_activate_staff_account(
     )
     assert invite_response.status_code == 201
 
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
 
     activate_response = await client.post(

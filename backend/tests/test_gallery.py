@@ -244,7 +244,7 @@ async def test_estudiante_never_sees_solo_padres_but_sees_own_course_albums(
     student_email = f"estudiante-gal-{secrets.token_hex(5)}@example.internal"
     await client.patch(f"/api/v1/students/{student_id}", json={"email": student_email})
     await client.post(f"/api/v1/students/{student_id}/create-account")
-    token_line = next(line for line in caplog.text.splitlines() if "[DEV EMAIL]" in line)
+    token_line = next(line for line in reversed(caplog.text.splitlines()) if "[DEV EMAIL]" in line)
     token = token_line.split("vence en 48 horas): ")[-1].strip().rstrip("'\"")
     await client.post(
         "/api/v1/auth/activate-student-account",

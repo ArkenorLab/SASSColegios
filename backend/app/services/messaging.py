@@ -6,6 +6,7 @@ from app.db.enums import AuditResult
 from app.db.models import Conversation, Message, User
 from app.repositories import messaging as messaging_repo
 from app.repositories import users as users_repo
+from app.services import notifications as notifications_service
 from app.services.audit import record_audit_event
 
 
@@ -81,6 +82,23 @@ async def send_message(
     message = await messaging_repo.create_message(
         db, conversation_id=conversation.id, sender_id=sender.id, body=body
     )
+
+    # A quién avisar (Fase 39): un director nunca queda guardado como
+    # participante fijo (ver `create_conversation`), así que si escribió un
+    # acudiente el destinatario es "cualquier DIRECTOR de la institución",
+    # y si escribió dirección el destinatario es el acudiente participante.
+    institution_id = require_institution_id(sender)
+    if sender.role.name == "PADRE":
+        recipient_ids = await users_repo.list_ids_by_role_name(db, institution_id, "DIRECTOR")
+    else:
+        recipient_ids = [p.user_id for p in conversation.participants if p.user_id != sender.id]
+    await notifications_service.notify_many(
+        db,
+        user_ids=recipient_ids,
+        type_="NUEVO_MENSAJE",
+        payload={"conversation_id": conversation.id, "summary": "Tienes un mensaje nuevo."},
+    )
+
     await record_audit_event(
         db,
         user_id=sender.id,

@@ -11,6 +11,8 @@ from app.repositories import enrollments as enrollments_repo
 from app.repositories import events as events_repo
 from app.repositories import guardians as guardians_repo
 from app.repositories import students as students_repo
+from app.repositories import users as users_repo
+from app.services import notifications as notifications_service
 from app.services.audit import record_audit_event
 
 
@@ -20,6 +22,30 @@ class EventServiceError(Exception):
 
 class InvalidTransitionError(EventServiceError):
     pass
+
+
+async def _audience_user_ids(
+    db: AsyncSession, *, institution_id: int, visibility: EventVisibility, course_ids: list[int]
+) -> set[int]:
+    """A quién avisar de un evento nuevo (Fase 39). Reverso de
+
+    `_padre_visibility_filter`/`_estudiante_visibility_filter`: en vez de
+    partir de un usuario y preguntar "¿ve este evento?", parte del evento y
+    enumera a todos los que sí lo verían — misma regla de negocio
+    (`SOLO_PADRES` nunca incluye estudiantes), aplicada al revés.
+    """
+    if visibility == EventVisibility.CURSOS_ESPECIFICOS:
+        course_id_set = set(course_ids)
+        guardian_ids = await enrollments_repo.list_guardian_user_ids_for_courses(db, course_id_set)
+        student_ids = await enrollments_repo.list_student_user_ids_for_courses(db, course_id_set)
+        return guardian_ids | student_ids
+
+    padre_ids = set(await users_repo.list_ids_by_role_name(db, institution_id, "PADRE"))
+    if visibility == EventVisibility.SOLO_PADRES:
+        return padre_ids
+
+    estudiante_ids = set(await users_repo.list_ids_by_role_name(db, institution_id, "ESTUDIANTE"))
+    return padre_ids | estudiante_ids
 
 
 async def create_event(
@@ -38,6 +64,16 @@ async def create_event(
     for course_id in course_ids:
         db.add(EventCourse(event_id=event.id, course_id=course_id))
     await db.flush()
+
+    audience = await _audience_user_ids(
+        db, institution_id=institution_id, visibility=event.visibility, course_ids=course_ids
+    )
+    await notifications_service.notify_many(
+        db,
+        user_ids=audience,
+        type_="NUEVO_EVENTO",
+        payload={"event_id": event.id, "summary": f"Nuevo evento: {event.title}."},
+    )
 
     await record_audit_event(
         db,

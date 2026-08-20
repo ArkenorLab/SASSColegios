@@ -1184,3 +1184,33 @@ export function updateMoraPolicy(graceDays: number) {
     body: JSON.stringify({ grace_days: graceDays }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Notificaciones (Fase 39)
+// ---------------------------------------------------------------------------
+
+export type NotificationPublic = {
+  id: number;
+  type: string;
+  payload: Record<string, unknown>;
+  read_at: string | null;
+  created_at: string;
+};
+
+export function listNotifications(params: { unread_only?: boolean; page?: number; page_size?: number } = {}) {
+  return request<{ items: NotificationPublic[]; meta: PageMeta }>(
+    `/api/v1/notifications${qs(params)}`,
+  );
+}
+
+export function getUnreadNotificationCount() {
+  return request<{ unread: number }>("/api/v1/notifications/unread-count");
+}
+
+export function markNotificationRead(id: number) {
+  return request<NotificationPublic>(`/api/v1/notifications/${id}/read`, { method: "POST" });
+}
+
+export function markAllNotificationsRead() {
+  return request<void>("/api/v1/notifications/read-all", { method: "POST" });
+}

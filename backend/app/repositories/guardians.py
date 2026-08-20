@@ -1,7 +1,7 @@
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Guardian
+from app.db.models import Guardian, StudentGuardian
 
 
 def _base_query(institution_id: int) -> Select:
@@ -12,6 +12,22 @@ async def get_by_user_id(db: AsyncSession, user_id: int) -> Guardian | None:
     return (
         await db.execute(select(Guardian).where(Guardian.user_id == user_id))
     ).scalar_one_or_none()
+
+
+async def list_user_ids_for_student(db: AsyncSession, student_id: int) -> list[int]:
+    """Cuentas de los acudientes de un estudiante (Fase 39: notificaciones) —
+
+    solo las que sí tienen cuenta propia (`Guardian.user_id` puede ser nulo:
+    ver `Fase 26`), y sin duplicar destinatarios si el mismo acudiente
+    aparece más de una vez por algún motivo.
+    """
+    stmt = (
+        select(Guardian.user_id)
+        .join(StudentGuardian, StudentGuardian.guardian_id == Guardian.id)
+        .where(StudentGuardian.student_id == student_id, Guardian.user_id.is_not(None))
+        .distinct()
+    )
+    return [row[0] for row in (await db.execute(stmt)).all()]
 
 
 async def get_by_id(db: AsyncSession, institution_id: int, guardian_id: int) -> Guardian | None:
