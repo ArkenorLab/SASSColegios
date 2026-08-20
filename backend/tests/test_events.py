@@ -138,6 +138,76 @@ async def test_invalid_status_transition_is_rejected(client: AsyncClient) -> Non
     assert response.status_code == 400
 
 
+async def test_events_pagination_orders_by_date_desc_and_reports_total(
+    client: AsyncClient,
+) -> None:
+    """Fase 36: `/events` pasa de traer todo a paginar de verdad.
+
+    Fechas muy en el futuro (2099) evitan colisionar con eventos de otras
+    corridas de test acumulados en esta misma institución — así el orden
+    de los dos primeros resultados es determinístico sin depender de
+    cuántos eventos ya existan.
+    """
+    await _as_director(client)
+    older_id = (
+        await client.post(
+            "/api/v1/events",
+            json={"title": "Paginación A", "event_date": "2099-01-01", "visibility": "PUBLICO"},
+        )
+    ).json()["id"]
+    newer_id = (
+        await client.post(
+            "/api/v1/events",
+            json={"title": "Paginación B", "event_date": "2099-01-02", "visibility": "PUBLICO"},
+        )
+    ).json()["id"]
+
+    page1 = (await client.get("/api/v1/events", params={"page": 1, "page_size": 1})).json()
+    assert len(page1["items"]) == 1
+    assert page1["items"][0]["id"] == newer_id
+    assert page1["meta"]["page"] == 1
+    assert page1["meta"]["page_size"] == 1
+    assert page1["meta"]["total"] >= 2
+    assert page1["meta"]["pages"] >= 2
+
+    page2 = (await client.get("/api/v1/events", params={"page": 2, "page_size": 1})).json()
+    assert page2["items"][0]["id"] == older_id
+
+
+async def test_padre_pagination_total_excludes_events_they_cannot_see(
+    client: AsyncClient,
+) -> None:
+    """El filtro de visibilidad de un PADRE corre en SQL antes de paginar
+
+    (Fase 36) — si corriera después (en Python, sobre la página ya
+    recortada), un evento oculto podría no aparecer en `items` pero seguir
+    inflando `total`. Comparar el `total` del Director contra el del PADRE
+    para el mismo instante es robusto sin depender de cuántos eventos ya
+    existan de corridas de test anteriores (ver nota de la Fase 34 sobre
+    la base de dev acumulando datos de `pytest`).
+    """
+    await _as_director(client)
+    await client.post(
+        "/api/v1/events",
+        json={
+            "title": "Oculto para paginación",
+            "event_date": "2099-03-01",
+            "visibility": "SOLO_PADRES",
+        },
+    )
+    director_total = (await client.get("/api/v1/events", params={"page_size": 1})).json()["meta"][
+        "total"
+    ]
+
+    padre = await create_user(password="Pass1234!", role_name="PADRE")
+    await login(client, padre, "Pass1234!")
+    padre_total = (await client.get("/api/v1/events", params={"page_size": 1})).json()["meta"][
+        "total"
+    ]
+
+    assert padre_total < director_total
+
+
 async def test_padre_without_guardian_sees_only_public_events(client: AsyncClient) -> None:
     await _as_director(client)
     public_response = await client.post(
@@ -159,7 +229,7 @@ async def test_padre_without_guardian_sees_only_public_events(client: AsyncClien
     await login(client, padre, "Pass1234!")
 
     list_response = await client.get("/api/v1/events")
-    ids = {e["id"] for e in list_response.json()}
+    ids = {e["id"] for e in list_response.json()["items"]}
     assert public_id in ids
     assert solo_padres_id not in ids
 
@@ -185,7 +255,7 @@ async def test_event_scoped_to_courses_only_visible_to_linked_padre(client: Asyn
     unrelated_padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, unrelated_padre, "Pass1234!")
     assert (await client.get(f"/api/v1/events/{scoped_id}")).status_code == 404
-    ids = {e["id"] for e in (await client.get("/api/v1/events")).json()}
+    ids = {e["id"] for e in (await client.get("/api/v1/events")).json()["items"]}
     assert scoped_id not in ids
 
 
@@ -235,7 +305,7 @@ async def test_linked_padre_sees_solo_padres_and_own_course_events(
     )
     assert login_response.status_code == 200
 
-    ids = {e["id"] for e in (await client.get("/api/v1/events")).json()}
+    ids = {e["id"] for e in (await client.get("/api/v1/events")).json()["items"]}
     assert solo_padres_id in ids
     assert own_course_id in ids
     assert other_course_event_id not in ids

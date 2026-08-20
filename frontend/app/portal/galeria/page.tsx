@@ -3,18 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PortalShell } from "@/components/PortalShell";
-import { Card, EmptyState, PageHeader, Spinner } from "@/components/ui";
-import { ApiError, listAlbums, type AlbumPublic } from "@/lib/api";
+import { Card, EmptyState, PageHeader, Pagination, Spinner } from "@/components/ui";
+import { ApiError, listAlbums, type AlbumPublic, type PageMeta } from "@/lib/api";
 
 export default function PortalAlbumsPage() {
   const [items, setItems] = useState<AlbumPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listAlbums()
-      .then(setItems)
+    listAlbums({ page, page_size: 20 })
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la galería."));
-  }, []);
+  }, [page]);
 
   return (
     <PortalShell>
@@ -40,6 +45,7 @@ export default function PortalAlbumsPage() {
             ))}
           </div>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </PortalShell>
   );

@@ -30,6 +30,85 @@ def _fake_png(marker: bytes = b"contenido") -> bytes:
     return b"\x89PNG\r\n\x1a\n" + marker
 
 
+async def test_albums_pagination_orders_by_created_desc_and_reports_total(
+    client: AsyncClient,
+) -> None:
+    """Fase 36: `/albums` pasa de traer todo a paginar de verdad — mismo
+
+    patrón que `test_events.test_events_pagination_orders_by_date_desc_and_
+    reports_total`.
+    """
+    await _as_director(client)
+    older_id = (
+        await client.post("/api/v1/albums", json={"name": "Paginación A", "privacy": "PUBLICO"})
+    ).json()["id"]
+    newer_id = (
+        await client.post("/api/v1/albums", json={"name": "Paginación B", "privacy": "PUBLICO"})
+    ).json()["id"]
+
+    page1 = (await client.get("/api/v1/albums", params={"page": 1, "page_size": 1})).json()
+    assert len(page1["items"]) == 1
+    assert page1["items"][0]["id"] == newer_id
+    assert page1["meta"]["page"] == 1
+    assert page1["meta"]["page_size"] == 1
+    assert page1["meta"]["total"] >= 2
+    assert page1["meta"]["pages"] >= 2
+
+    page2 = (await client.get("/api/v1/albums", params={"page": 2, "page_size": 1})).json()
+    assert page2["items"][0]["id"] == older_id
+
+
+async def test_padre_pagination_total_excludes_albums_they_cannot_see(
+    client: AsyncClient,
+) -> None:
+    """Mismo razonamiento que `test_events.test_padre_pagination_total_
+
+    excludes_events_they_cannot_see`: comparar el `total` del Director
+    contra el del PADRE es robusto sin depender de cuántos álbumes ya
+    existan de corridas de test anteriores.
+    """
+    await _as_director(client)
+    await client.post(
+        "/api/v1/albums", json={"name": "Oculto para paginación", "privacy": "SOLO_PADRES"}
+    )
+    director_total = (await client.get("/api/v1/albums", params={"page_size": 1})).json()["meta"][
+        "total"
+    ]
+
+    padre = await create_user(password="Pass1234!", role_name="PADRE")
+    await login(client, padre, "Pass1234!")
+    padre_total = (await client.get("/api/v1/albums", params={"page_size": 1})).json()["meta"][
+        "total"
+    ]
+
+    assert padre_total < director_total
+
+
+async def test_media_pagination_reports_total_and_page_size(client: AsyncClient) -> None:
+    await _as_director(client)
+    album_id = (
+        await client.post("/api/v1/albums", json={"name": "Álbum paginación", "privacy": "PUBLICO"})
+    ).json()["id"]
+    for marker in (b"foto-1", b"foto-2", b"foto-3"):
+        response = await client.post(
+            f"/api/v1/albums/{album_id}/media",
+            files={"file": ("foto.png", _fake_png(marker), "image/png")},
+        )
+        assert response.status_code == 201
+
+    page1 = (
+        await client.get(f"/api/v1/albums/{album_id}/media", params={"page": 1, "page_size": 2})
+    ).json()
+    assert len(page1["items"]) == 2
+    assert page1["meta"]["total"] == 3
+    assert page1["meta"]["pages"] == 2
+
+    page2 = (
+        await client.get(f"/api/v1/albums/{album_id}/media", params={"page": 2, "page_size": 2})
+    ).json()
+    assert len(page2["items"]) == 1
+
+
 async def test_padre_cannot_create_album(client: AsyncClient) -> None:
     padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, padre, "Pass1234!")
@@ -68,7 +147,7 @@ async def test_create_album_and_upload_photo(client: AsyncClient) -> None:
     assert upload_response.json()["media_type"] == "FOTO"
 
     list_response = await client.get(f"/api/v1/albums/{album_id}/media")
-    assert len(list_response.json()) == 1
+    assert len(list_response.json()["items"]) == 1
 
 
 async def test_rejects_invalid_photo_content(client: AsyncClient) -> None:
@@ -128,7 +207,7 @@ async def test_padre_without_guardian_sees_only_public_albums(client: AsyncClien
     padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, padre, "Pass1234!")
 
-    ids = {a["id"] for a in (await client.get("/api/v1/albums")).json()}
+    ids = {a["id"] for a in (await client.get("/api/v1/albums")).json()["items"]}
     assert public_id in ids
     assert solo_padres_id not in ids
 
@@ -155,5 +234,5 @@ async def test_album_scoped_to_courses_only_visible_to_linked_padre(client: Asyn
     await login(client, unrelated_padre, "Pass1234!")
 
     assert (await client.get(f"/api/v1/albums/{scoped_id}")).status_code == 404
-    ids = {a["id"] for a in (await client.get("/api/v1/albums")).json()}
+    ids = {a["id"] for a in (await client.get("/api/v1/albums")).json()["items"]}
     assert scoped_id not in ids

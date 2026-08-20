@@ -3,8 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
-import { ApiError, createAlbum, listAlbums, listCourses, type AlbumPrivacy, type AlbumPublic, type CoursePublic } from "@/lib/api";
+import { Alert, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Pagination, Select, Spinner } from "@/components/ui";
+import { ApiError, createAlbum, listAlbums, listCourses, type AlbumPrivacy, type AlbumPublic, type CoursePublic, type PageMeta } from "@/lib/api";
 
 function NewAlbumForm({ onCreated }: { onCreated: () => void }) {
   const [privacy, setPrivacy] = useState<AlbumPrivacy>("SOLO_PADRES");
@@ -75,16 +75,22 @@ function NewAlbumForm({ onCreated }: { onCreated: () => void }) {
 
 export default function AlbumsPage() {
   const [items, setItems] = useState<AlbumPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  function reload() {
-    listAlbums()
-      .then(setItems)
+  function reload(overridePage?: number) {
+    listAlbums({ page: overridePage ?? page, page_size: 24 })
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la galería."));
   }
 
-  useEffect(reload, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `reload` se redefine cada render, no es una dependencia real
+  useEffect(() => reload(), [page]);
 
   return (
     <AdminShell>
@@ -97,7 +103,8 @@ export default function AlbumsPage() {
         <div className="mt-4">
           <NewAlbumForm
             onCreated={() => {
-              reload();
+              setPage(1);
+              reload(1);
               setShowForm(false);
             }}
           />
@@ -127,6 +134,7 @@ export default function AlbumsPage() {
             ))}
           </div>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );

@@ -841,8 +841,10 @@ export type EventPublic = {
   course_ids: number[];
 };
 
-export function listEvents(params: { status?: EventStatus } = {}) {
-  return request<EventPublic[]>(`/api/v1/events${qs(params)}`);
+export function listEvents(
+  params: { status?: EventStatus; page?: number; page_size?: number } = {},
+) {
+  return request<{ items: EventPublic[]; meta: PageMeta }>(`/api/v1/events${qs(params)}`);
 }
 
 export function getEvent(id: number) {
@@ -898,8 +900,10 @@ export type ConversationPublic = {
 
 export type MessagePublic = { id: number; sender_id: number; body: string; sent_at: string };
 
-export function listConversations() {
-  return request<ConversationPublic[]>("/api/v1/conversations");
+export function listConversations(params: { page?: number; page_size?: number } = {}) {
+  return request<{ items: ConversationPublic[]; meta: PageMeta }>(
+    `/api/v1/conversations${qs(params)}`,
+  );
 }
 
 export function startConversation() {
@@ -911,7 +915,7 @@ export function getConversation(id: number) {
 }
 
 export function listMessages(conversationId: number, params: { page?: number; page_size?: number } = {}) {
-  return request<{ items: MessagePublic[]; page: number; page_size: number; total: number }>(
+  return request<{ items: MessagePublic[]; page: number; page_size: number; total: number; pages: number }>(
     `/api/v1/conversations/${conversationId}/messages${qs(params)}`,
   );
 }
@@ -937,8 +941,8 @@ export type MediaType = "FOTO" | "VIDEO";
 export type AlbumPublic = { id: number; name: string; privacy: AlbumPrivacy; course_ids: number[] };
 export type MediaPublic = { id: number; album_id: number; media_type: MediaType; uploaded_at: string };
 
-export function listAlbums() {
-  return request<AlbumPublic[]>("/api/v1/albums");
+export function listAlbums(params: { page?: number; page_size?: number } = {}) {
+  return request<{ items: AlbumPublic[]; meta: PageMeta }>(`/api/v1/albums${qs(params)}`);
 }
 
 export function getAlbum(id: number) {
@@ -949,8 +953,10 @@ export function createAlbum(payload: { name: string; privacy: AlbumPrivacy; cour
   return request<AlbumPublic>("/api/v1/albums", { method: "POST", body: JSON.stringify(payload) });
 }
 
-export function listAlbumMedia(albumId: number) {
-  return request<MediaPublic[]>(`/api/v1/albums/${albumId}/media`);
+export function listAlbumMedia(albumId: number, params: { page?: number; page_size?: number } = {}) {
+  return request<{ items: MediaPublic[]; meta: PageMeta }>(
+    `/api/v1/albums/${albumId}/media${qs(params)}`,
+  );
 }
 
 export function uploadAlbumMedia(albumId: number, file: File) {

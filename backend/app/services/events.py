@@ -1,5 +1,6 @@
 from typing import Any
 
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_institution_id
@@ -95,40 +96,50 @@ async def change_status(
     return event
 
 
-async def list_visible_events(
-    db: AsyncSession, *, user: User, status: EventStatus | None
-) -> list[Event]:
-    """Aplica la regla de visibilidad de una sola pasada (sin N+1): para un
+async def _padre_visibility_filter(db: AsyncSession, user: User) -> ColumnElement[bool]:
+    """Arma en SQL la misma regla de visibilidad que `user_can_view_event`
 
-    PADRE, resuelve una sola vez los cursos donde tiene hijos matriculados y
-    filtra en memoria — el volumen de eventos de una institución pequeña
-    hace que esto sea más simple y igual de correcto que repetir la consulta
-    por evento (ver `user_can_view_event` para el chequeo de un solo
-    recurso).
+    aplica a un solo recurso — necesario para poder paginar de verdad
+    (Fase 36): filtrar en Python después de traer todo obligaría a
+    "adivinar" cuántas filas pedir de más para llenar una página, y el
+    `total` de la paginación tendría que recalcularse aparte. `PUBLICO` es
+    visible sin excepción, incluso sin `Guardian` vinculado (mismo
+    principio anti-BOLA del incidente de la Fase 5); `CURSOS_ESPECIFICOS`
+    se resuelve con un `IN` contra los cursos reales del acudiente, nunca
+    confiando en nada que venga del cliente.
     """
-    events = await events_repo.list_for_institution(db, require_institution_id(user), status=status)
-
-    if user.role.name != "PADRE":
-        return events
-
-    # `PUBLICO` es visible sin excepción, incluso sin `Guardian` vinculado —
-    # ver `user_can_view_event` para el razonamiento completo (mismo
-    # principio anti-BOLA del incidente de la Fase 5).
     guardian = await guardians_repo.get_by_user_id(db, user.id)
-    guardian_course_ids = (
-        await enrollments_repo.list_course_ids_for_guardian(db, guardian.id)
-        if guardian is not None
-        else set()
-    )
+    if guardian is None:
+        return Event.visibility == EventVisibility.PUBLICO
 
-    visible = []
-    for event in events:
-        if event.visibility == EventVisibility.PUBLICO:
-            visible.append(event)
-        elif guardian is None:
-            continue
-        elif event.visibility == EventVisibility.SOLO_PADRES:
-            visible.append(event)
-        elif any(c.course_id in guardian_course_ids for c in event.courses):
-            visible.append(event)
-    return visible
+    course_ids = await enrollments_repo.list_course_ids_for_guardian(db, guardian.id)
+    conditions = [
+        Event.visibility == EventVisibility.PUBLICO,
+        Event.visibility == EventVisibility.SOLO_PADRES,
+    ]
+    if course_ids:
+        conditions.append(
+            and_(
+                Event.visibility == EventVisibility.CURSOS_ESPECIFICOS,
+                Event.id.in_(
+                    select(EventCourse.event_id).where(EventCourse.course_id.in_(course_ids))
+                ),
+            )
+        )
+    return or_(*conditions)
+
+
+async def list_visible_events(
+    db: AsyncSession, *, user: User, status: EventStatus | None, page: int, page_size: int
+) -> tuple[list[Event], int]:
+    visibility_filter = (
+        await _padre_visibility_filter(db, user) if user.role.name == "PADRE" else None
+    )
+    return await events_repo.list_for_institution(
+        db,
+        require_institution_id(user),
+        status=status,
+        visibility_filter=visibility_filter,
+        page=page,
+        page_size=page_size,
+    )

@@ -67,18 +67,21 @@ test("Director: crea estudiante y acudiente, los vincula, y crea evento y álbum
   await page.reload();
   await expect(linkedGuardianRow).toBeVisible();
 
-  // Crear un evento público
+  // Crear un evento público — se captura la URL de detalle directo del
+  // redirect (Fase 36: eventos ya paginan), mismo criterio que estudiante/
+  // acudiente arriba: con muchos eventos, uno recién creado puede no estar
+  // en la primera página del listado.
   await page.goto("/admin/eventos/nuevo", { waitUntil: "networkidle" });
   await fillReliably(page.getByLabel("Título"), eventTitle);
   await fillReliably(page.getByLabel("Fecha"), "2026-10-15");
   await page.getByLabel("Visibilidad").selectOption("PUBLICO");
   await page.getByRole("button", { name: "Crear evento" }).click();
-  await expect(page).toHaveURL(/\/admin\/eventos$/);
-  await expect(page.getByRole("link", { name: eventTitle })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/eventos\/\d+$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(eventTitle);
 
-  // Crear un álbum público — eventos/galería no paginan (decisión explícita
-  // de la Fase 23), así que el listado completo siempre incluye lo recién
-  // creado sin necesidad de buscar por página.
+  // Crear un álbum público — la pantalla de galería vuelve a la página 1
+  // después de crear (ver `/admin/galeria/page.tsx`), así que lo recién
+  // creado siempre aparece ahí sin necesidad de buscar por página.
   await page.goto("/admin/galeria", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "+ Nuevo álbum" }).click();
   await fillReliably(page.getByLabel("Nombre"), albumName);

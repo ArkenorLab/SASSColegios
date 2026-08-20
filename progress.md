@@ -4,8 +4,9 @@
 # real (Fase 23), SaaS: alta de instituciones + branding (Fase 24),
 # correcciones de aislamiento multi-tenant (Fase 25) y autogestión
 # de marca por el propio Director (Fase 26)... hasta Super Admin de
-# plataforma (Fase 33), Materias/Profesores/Notas (Fase 34) y marca
-# aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35)
+# plataforma (Fase 33), Materias/Profesores/Notas (Fase 34), marca
+# aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35) y
+# paginación de eventos/mensajería/galería (Fase 36)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -1567,10 +1568,11 @@ arbitrario elegido por el Director solo con CSS estático.
 
 ### Sigue pendiente después de la Fase 35
 
-- El resto del inventario de la Fase 31: paginación de eventos/
-  mensajería/galería, Portal Estudiante, notificaciones de negocio,
-  `must_change_password` sin flujo que lo active, configuración
-  institucional sin endpoint, infraestructura de producción.
+- El resto del inventario de la Fase 31 sin tocar: Portal Estudiante,
+  notificaciones de negocio, `must_change_password` sin flujo que lo
+  active, configuración institucional sin endpoint, infraestructura de
+  producción — **paginación de eventos/mensajería/galería resuelta en
+  la Fase 36** (ver abajo).
 - Personalización de marca sigue limitada a `primary_color`/
   `accent_color`/`font_family` — no hay, por ejemplo, un color
   "secundario" distinto de acento, ni personalización de radios/
@@ -1588,3 +1590,90 @@ arbitrario elegido por el Director solo con CSS estático.
   limpieza en un `finally` para dejar a Happy Face sin marca aunque una
   aserción falle a mitad de camino). **10/10 tests de Playwright
   pasando** corridos en serie (los 8 preexistentes + estos 2).
+
+## Fase 36 — Paginación de eventos, mensajería y galería
+
+Cierra el último punto del recorte de alcance explícito de la Fase 23
+("eventos/mensajería/galería quedan fuera... hoy son listas chicas sin
+problema real"). Elegido como siguiente tema por el cliente del
+inventario de la Fase 31 que seguía abierto.
+
+### Backend
+
+- `GET /events`, `GET /albums` y `GET /conversations` pasan de devolver
+  un array plano a `{items, meta: {page, page_size, total, pages}}`,
+  mismo contrato que students/guardians/enrollments/cartera/usuarios/
+  auditoría desde la Fase 23. `GET /albums/{id}/media` gana el mismo
+  contrato (antes tampoco paginaba). `GET /conversations/{id}/messages`
+  ya paginaba desde antes pero le faltaba el campo `pages` — inconsistencia
+  encontrada de paso y corregida.
+- **El obstáculo real no era el `LIMIT`/`OFFSET`**: la visibilidad de un
+  PADRE para eventos/álbumes (`PUBLICO`/`SOLO_PADRES`/
+  `CURSOS_ESPECIFICOS`) se resolvía trayendo TODAS las filas de la
+  institución y filtrando en Python, "de una sola pasada" (decisión
+  explícita documentada desde la Fase 12: "el volumen de una institución
+  pequeña hace esto más simple"). Paginar sobre eso sin arreglarlo habría
+  sido incorrecto: la página 1 de un PADRE podía salir vacía o repetida
+  aunque sí tuviera contenido visible más adelante, y el `total` habría
+  contado filas que ese PADRE ni siquiera puede ver. Se reescribió la
+  regla como una expresión de SQLAlchemy (`_padre_visibility_filter` en
+  `app.services.events`/`app.services.gallery`) que corre en el `WHERE`
+  de la consulta, antes de contar y antes de paginar — mismo criterio que
+  ya usaba el filtrado por acudiente de `students_repo.search` desde
+  antes. Mensajería y "media de un álbum" no necesitaron este
+  tratamiento: su visibilidad ya se resolvía en SQL (conversaciones) o de
+  una vez por álbum antes de listar su contenido (media), nunca por fila.
+- **Bug de ordenamiento encontrado por los tests nuevos, no solo de los
+  tests**: `Album.created_at.desc()`/`Conversation.created_at.desc()` no
+  alcanza para un orden determinístico entre dos filas creadas en la
+  misma transacción — `now()` de Postgres es fijo al inicio de la
+  transacción, no al momento de cada `INSERT`, así que dos álbumes
+  creados en la misma transacción (como en un test) empatan y el
+  desempate real queda en manos del plan de ejecución, no garantizado.
+  Corregido agregando `Model.id.desc()` como desempate en eventos,
+  álbumes y conversaciones.
+- 8 tests nuevos (orden + `total`/`pages` para eventos/álbumes/
+  conversaciones/media, y que el `total` de un PADRE sea estrictamente
+  menor al de un Director cuando hay contenido oculto — la forma robusta
+  de probar que el filtro de visibilidad corre antes de paginar sin
+  depender de cuántas filas ya existan de corridas de test anteriores,
+  ver la nota de la Fase 34 sobre la base de dev acumulando datos).
+  **231/231 tests de backend pasando** (dos corridas consecutivas),
+  `ruff`/`black`/`mypy app` limpios.
+
+### Frontend
+
+- `lib/api.ts` — `listEvents`/`listConversations`/`listAlbums`/
+  `listAlbumMedia` devuelven ahora `{items, meta}` (reusan el `PageMeta`
+  ya compartido en el frontend, a diferencia del backend donde cada
+  dominio duplica su propio `PageMeta` — se mantuvo esa convención
+  existente en vez de refactorizarla sin que nadie lo pidiera).
+- `/admin/eventos`, `/portal/eventos`, `/admin/mensajeria`,
+  `/admin/galeria`, `/portal/galeria` y `MediaGrid` (usado en la ficha de
+  un álbum) ganan el componente `Pagination` ya existente, mismo patrón
+  que `/admin/estudiantes` desde la Fase 23.
+- `/admin/eventos/nuevo` redirige ahora al detalle del evento recién
+  creado (`/admin/eventos/{id}`) en vez de al listado — mismo criterio
+  que estudiantes/acudientes desde la Fase 23: con la lista ya paginada,
+  un evento recién creado puede no estar en la primera página si ya hay
+  eventos con fecha más próxima, así que asumir que aparece ahí dejó de
+  ser seguro. `/admin/galeria` ya volvía a la página 1 al crear un álbum,
+  así que no necesitó el mismo cambio.
+
+### Validado
+
+- `frontend/e2e/admin-core-flows.spec.ts` (Fase 18/28) necesitó el mismo
+  ajuste que ya explicaba su propio comentario para estudiantes/
+  acudientes: dejó de buscar el evento recién creado en el listado
+  paginado y pasó a verificar el redirect directo a su detalle — la
+  paginación de la Fase 36 exponía justo el caso que ese comentario ya
+  advertía. Los 10 tests de Playwright committeados pasan corridos en
+  serie (dos corridas consecutivas).
+- `lint`/`type-check` del frontend limpios.
+
+### Sigue pendiente después de la Fase 36
+
+El resto del inventario de la Fase 31: Portal Estudiante, notificaciones
+de negocio, `must_change_password` sin flujo que lo active, configuración
+institucional sin endpoint, infraestructura de producción (despliegue
+real, monitoreo externo, CI de E2E).

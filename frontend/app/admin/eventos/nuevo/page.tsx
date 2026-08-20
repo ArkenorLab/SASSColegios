@@ -28,7 +28,7 @@ export default function NewEventPage() {
     setSubmitting(true);
     const form = new FormData(event.currentTarget);
     try {
-      await createEvent({
+      const created = await createEvent({
         title: String(form.get("title")),
         description: (form.get("description") as string) || null,
         event_date: String(form.get("event_date")),
@@ -36,7 +36,12 @@ export default function NewEventPage() {
         visibility,
         course_ids: visibility === "CURSOS_ESPECIFICOS" ? courseIds : [],
       });
-      router.push("/admin/eventos");
+      // Al detalle, no al listado paginado (mismo criterio que estudiantes/
+      // acudientes desde la Fase 23): un evento recién creado puede no
+      // estar en la primera página si ya hay muchos eventos con fecha más
+      // reciente, así que redirigir al listado y esperar verlo ahí no es
+      // confiable.
+      router.push(`/admin/eventos/${created.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear el evento.");
     } finally {

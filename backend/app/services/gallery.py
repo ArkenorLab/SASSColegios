@@ -2,6 +2,7 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_institution_id
@@ -46,37 +47,46 @@ async def create_album(
     return album_with_courses
 
 
-async def list_visible_albums(db: AsyncSession, *, user: User) -> list[Album]:
-    """Misma regla de una sola pasada que `list_visible_events` — ver ese
+async def _padre_visibility_filter(db: AsyncSession, user: User) -> ColumnElement[bool]:
+    """Misma regla que `app.services.events._padre_visibility_filter`,
 
+    resuelta en SQL para poder paginar de verdad (Fase 36) — ver ese
     servicio para el razonamiento completo.
     """
-    albums = await gallery_repo.list_for_institution(db, require_institution_id(user))
-
-    if user.role.name != "PADRE":
-        return albums
-
-    # `PUBLICO` es visible sin excepción, incluso sin `Guardian` vinculado —
-    # ver `user_can_view_album`/`user_can_view_event` para el razonamiento
-    # completo (mismo principio anti-BOLA del incidente de la Fase 5).
     guardian = await guardians_repo.get_by_user_id(db, user.id)
-    guardian_course_ids = (
-        await enrollments_repo.list_course_ids_for_guardian(db, guardian.id)
-        if guardian is not None
-        else set()
-    )
+    if guardian is None:
+        return Album.privacy == AlbumPrivacy.PUBLICO
 
-    visible = []
-    for album in albums:
-        if album.privacy == AlbumPrivacy.PUBLICO:
-            visible.append(album)
-        elif guardian is None:
-            continue
-        elif album.privacy == AlbumPrivacy.SOLO_PADRES:
-            visible.append(album)
-        elif any(c.course_id in guardian_course_ids for c in album.courses):
-            visible.append(album)
-    return visible
+    course_ids = await enrollments_repo.list_course_ids_for_guardian(db, guardian.id)
+    conditions = [
+        Album.privacy == AlbumPrivacy.PUBLICO,
+        Album.privacy == AlbumPrivacy.SOLO_PADRES,
+    ]
+    if course_ids:
+        conditions.append(
+            and_(
+                Album.privacy == AlbumPrivacy.CURSOS_ESPECIFICOS,
+                Album.id.in_(
+                    select(AlbumCourse.album_id).where(AlbumCourse.course_id.in_(course_ids))
+                ),
+            )
+        )
+    return or_(*conditions)
+
+
+async def list_visible_albums(
+    db: AsyncSession, *, user: User, page: int, page_size: int
+) -> tuple[list[Album], int]:
+    visibility_filter = (
+        await _padre_visibility_filter(db, user) if user.role.name == "PADRE" else None
+    )
+    return await gallery_repo.list_for_institution(
+        db,
+        require_institution_id(user),
+        visibility_filter=visibility_filter,
+        page=page,
+        page_size=page_size,
+    )
 
 
 async def upload_media(

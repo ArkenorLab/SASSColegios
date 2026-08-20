@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Spinner } from "@/components/ui";
-import { getMediaDownloadUrl, listAlbumMedia, type MediaPublic } from "@/lib/api";
+import { Pagination, Spinner } from "@/components/ui";
+import { getMediaDownloadUrl, listAlbumMedia, type MediaPublic, type PageMeta } from "@/lib/api";
 
 function MediaThumbnail({ albumId, media }: { albumId: number; media: MediaPublic }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -29,10 +29,15 @@ function MediaThumbnail({ albumId, media }: { albumId: number; media: MediaPubli
 
 export function MediaGrid({ albumId }: { albumId: number }) {
   const [media, setMedia] = useState<MediaPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    listAlbumMedia(albumId).then(setMedia);
-  }, [albumId]);
+    listAlbumMedia(albumId, { page, page_size: 24 }).then((res) => {
+      setMedia(res.items);
+      setMeta(res.meta);
+    });
+  }, [albumId, page]);
 
   if (!media) {
     return (
@@ -47,10 +52,13 @@ export function MediaGrid({ albumId }: { albumId: number }) {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {media.map((m) => (
-        <MediaThumbnail key={m.id} albumId={albumId} media={m} />
-      ))}
+    <div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {media.map((m) => (
+          <MediaThumbnail key={m.id} albumId={albumId} media={m} />
+        ))}
+      </div>
+      {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
     </div>
   );
 }

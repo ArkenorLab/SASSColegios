@@ -1,3 +1,5 @@
+import math
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,7 +8,14 @@ from app.db.enums import EventStatus
 from app.db.models import User
 from app.db.session import get_db
 from app.repositories import events as events_repo
-from app.schemas.event import EventCreate, EventPublic, EventStatusUpdate, EventUpdate
+from app.schemas.event import (
+    EventCreate,
+    EventPage,
+    EventPageMeta,
+    EventPublic,
+    EventStatusUpdate,
+    EventUpdate,
+)
 from app.services import events as events_service
 from app.services.authorization import user_can_view_event
 
@@ -34,14 +43,22 @@ async def create_event(
     return EventPublic.from_model(event)
 
 
-@router.get("", response_model=list[EventPublic])
+@router.get("", response_model=EventPage)
 async def list_events(
     status_filter: EventStatus | None = Query(default=None, alias="status"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     user: User = Depends(require_permission("events:read")),
     db: AsyncSession = Depends(get_db),
-) -> list[EventPublic]:
-    events = await events_service.list_visible_events(db, user=user, status=status_filter)
-    return [EventPublic.from_model(e) for e in events]
+) -> EventPage:
+    events, total = await events_service.list_visible_events(
+        db, user=user, status=status_filter, page=page, page_size=page_size
+    )
+    pages = math.ceil(total / page_size) if total else 0
+    return EventPage(
+        items=[EventPublic.from_model(e) for e in events],
+        meta=EventPageMeta(page=page, page_size=page_size, total=total, pages=pages),
+    )
 
 
 @router.get("/{event_id}", response_model=EventPublic)

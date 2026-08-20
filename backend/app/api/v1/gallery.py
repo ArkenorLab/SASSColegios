@@ -1,4 +1,16 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
+import math
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_institution_id, require_permission
@@ -13,7 +25,16 @@ from app.infrastructure.storage import (
     get_file_storage,
 )
 from app.repositories import gallery as gallery_repo
-from app.schemas.gallery import AlbumCreate, AlbumPublic, MediaDownloadResponse, MediaPublic
+from app.schemas.gallery import (
+    AlbumCreate,
+    AlbumPage,
+    AlbumPageMeta,
+    AlbumPublic,
+    MediaDownloadResponse,
+    MediaPage,
+    MediaPageMeta,
+    MediaPublic,
+)
 from app.services import gallery as gallery_service
 from app.services.authorization import user_can_view_album
 
@@ -41,13 +62,21 @@ async def create_album(
     return AlbumPublic.from_model(album)
 
 
-@router.get("/albums", response_model=list[AlbumPublic])
+@router.get("/albums", response_model=AlbumPage)
 async def list_albums(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     user: User = Depends(require_permission("gallery:read")),
     db: AsyncSession = Depends(get_db),
-) -> list[AlbumPublic]:
-    albums = await gallery_service.list_visible_albums(db, user=user)
-    return [AlbumPublic.from_model(a) for a in albums]
+) -> AlbumPage:
+    albums, total = await gallery_service.list_visible_albums(
+        db, user=user, page=page, page_size=page_size
+    )
+    pages = math.ceil(total / page_size) if total else 0
+    return AlbumPage(
+        items=[AlbumPublic.from_model(a) for a in albums],
+        meta=AlbumPageMeta(page=page, page_size=page_size, total=total, pages=pages),
+    )
 
 
 async def _get_album_or_404(db: AsyncSession, user: User, album_id: int) -> Album:
@@ -67,15 +96,21 @@ async def get_album(
     return AlbumPublic.from_model(album)
 
 
-@router.get("/albums/{album_id}/media", response_model=list[MediaPublic])
+@router.get("/albums/{album_id}/media", response_model=MediaPage)
 async def list_media(
     album_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=100),
     user: User = Depends(require_permission("gallery:read")),
     db: AsyncSession = Depends(get_db),
-) -> list[MediaPublic]:
+) -> MediaPage:
     await _get_album_or_404(db, user, album_id)
-    media = await gallery_repo.list_media(db, album_id)
-    return [MediaPublic.from_model(m) for m in media]
+    media, total = await gallery_repo.list_media(db, album_id, page=page, page_size=page_size)
+    pages = math.ceil(total / page_size) if total else 0
+    return MediaPage(
+        items=[MediaPublic.from_model(m) for m in media],
+        meta=MediaPageMeta(page=page, page_size=page_size, total=total, pages=pages),
+    )
 
 
 @router.post(

@@ -52,6 +52,48 @@ async def test_starting_conversation_twice_is_idempotent(client: AsyncClient) ->
     assert first.json()["id"] == second.json()["id"]
 
 
+async def test_conversations_pagination_orders_by_created_desc_and_reports_total(
+    client: AsyncClient,
+) -> None:
+    """Fase 36: `/conversations` pasa de traer todo a paginar de verdad —
+
+    mismo patrón que `test_events`/`test_gallery`. Dos PADRES distintos
+    porque un mismo PADRE tiene como máximo una conversación (mensajería
+    "básica", ver `messaging_repo.get_conversation_for_padre`).
+    """
+    padre_a = await create_user(password="Pass1234!", role_name="PADRE")
+    await login(client, padre_a, "Pass1234!")
+    older_id = (await client.post("/api/v1/conversations")).json()["id"]
+
+    padre_b = await create_user(password="Pass1234!", role_name="PADRE")
+    await login(client, padre_b, "Pass1234!")
+    newer_id = (await client.post("/api/v1/conversations")).json()["id"]
+
+    await _as_director(client)
+    page1 = (await client.get("/api/v1/conversations", params={"page": 1, "page_size": 1})).json()
+    assert len(page1["items"]) == 1
+    assert page1["items"][0]["id"] == newer_id
+    assert page1["meta"]["page"] == 1
+    assert page1["meta"]["page_size"] == 1
+    assert page1["meta"]["total"] >= 2
+    assert page1["meta"]["pages"] >= 2
+
+    page2 = (await client.get("/api/v1/conversations", params={"page": 2, "page_size": 1})).json()
+    assert page2["items"][0]["id"] == older_id
+
+
+async def test_padre_conversation_list_is_paginated_and_scoped_to_own(
+    client: AsyncClient,
+) -> None:
+    await _as_padre(client)
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+
+    body = (await client.get("/api/v1/conversations", params={"page_size": 1})).json()
+
+    assert body["meta"]["total"] == 1
+    assert body["items"][0]["id"] == conversation_id
+
+
 async def test_new_director_sees_conversation_created_before_they_existed(
     client: AsyncClient,
 ) -> None:
@@ -76,7 +118,7 @@ async def test_new_director_sees_conversation_created_before_they_existed(
     assert detail_response.status_code == 200
 
     list_response = await client.get("/api/v1/conversations")
-    ids = {c["id"] for c in list_response.json()}
+    ids = {c["id"] for c in list_response.json()["items"]}
     assert conversation_id in ids
 
     reply_response = await client.post(
@@ -173,3 +215,6 @@ async def test_list_messages_paginated(client: AsyncClient) -> None:
     body = response.json()
     assert body["total"] == 3
     assert len(body["items"]) == 3
+    # Fase 36: `pages` faltaba en esta respuesta desde siempre, a
+    # diferencia de todos los demás listados paginados del sistema.
+    assert body["pages"] == 1

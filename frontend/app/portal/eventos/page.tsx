@@ -2,18 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { PortalShell } from "@/components/PortalShell";
-import { Badge, Card, EmptyState, PageHeader, Spinner, formatDate } from "@/components/ui";
-import { ApiError, listEvents, type EventPublic } from "@/lib/api";
+import { Badge, Card, EmptyState, PageHeader, Pagination, Spinner, formatDate } from "@/components/ui";
+import { ApiError, listEvents, type EventPublic, type PageMeta } from "@/lib/api";
 
 export default function PortalEventsPage() {
   const [items, setItems] = useState<EventPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listEvents()
-      .then(setItems)
+    listEvents({ page, page_size: 20 })
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar los eventos."));
-  }, []);
+  }, [page]);
 
   return (
     <PortalShell>
@@ -46,6 +51,7 @@ export default function PortalEventsPage() {
             ))}
           </div>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </PortalShell>
   );

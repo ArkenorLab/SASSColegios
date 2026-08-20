@@ -65,30 +65,49 @@ async def create_conversation(
     return conversation
 
 
-async def list_all_for_institution(db: AsyncSession, institution_id: int) -> list[Conversation]:
+async def list_all_for_institution(
+    db: AsyncSession, institution_id: int, *, page: int, page_size: int
+) -> tuple[list[Conversation], int]:
+    base = select(Conversation).where(Conversation.institution_id == institution_id)
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
+
     stmt = (
-        select(Conversation)
-        .options(selectinload(Conversation.participants))
-        .where(Conversation.institution_id == institution_id)
-        .order_by(Conversation.created_at.desc())
+        base.options(selectinload(Conversation.participants))
+        # Desempate por `id`: dos conversaciones creadas en la misma
+        # transacción comparten el `now()` de Postgres (ver el mismo
+        # motivo en `app.repositories.gallery.list_for_institution`).
+        .order_by(Conversation.created_at.desc(), Conversation.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
-    return list((await db.execute(stmt)).scalars().all())
+    rows = list((await db.execute(stmt)).scalars().all())
+    return rows, total
 
 
 async def list_for_padre(
-    db: AsyncSession, institution_id: int, padre_user_id: int
-) -> list[Conversation]:
-    stmt = (
+    db: AsyncSession, institution_id: int, padre_user_id: int, *, page: int, page_size: int
+) -> tuple[list[Conversation], int]:
+    base = (
         select(Conversation)
         .join(ConversationParticipant, ConversationParticipant.conversation_id == Conversation.id)
-        .options(selectinload(Conversation.participants))
         .where(
             Conversation.institution_id == institution_id,
             ConversationParticipant.user_id == padre_user_id,
         )
-        .order_by(Conversation.created_at.desc())
     )
-    return list((await db.execute(stmt)).scalars().all())
+    total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar_one()
+
+    stmt = (
+        base.options(selectinload(Conversation.participants))
+        # Desempate por `id`: dos conversaciones creadas en la misma
+        # transacción comparten el `now()` de Postgres (ver el mismo
+        # motivo en `app.repositories.gallery.list_for_institution`).
+        .order_by(Conversation.created_at.desc(), Conversation.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+    return rows, total
 
 
 async def list_messages(

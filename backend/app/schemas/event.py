@@ -66,3 +66,15 @@ class EventPublic(BaseModel):
             status=obj.status,
             course_ids=[c.course_id for c in obj.courses],
         )
+
+
+class EventPageMeta(BaseModel):
+    page: int
+    page_size: int
+    total: int
+    pages: int
+
+
+class EventPage(BaseModel):
+    items: list[EventPublic]
+    meta: EventPageMeta

@@ -3,18 +3,23 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
-import { Badge, EmptyState, PageHeader, Spinner, Table, Td, Th } from "@/components/ui";
-import { ApiError, listConversations, type ConversationPublic } from "@/lib/api";
+import { Badge, EmptyState, PageHeader, Pagination, Spinner, Table, Td, Th } from "@/components/ui";
+import { ApiError, listConversations, type ConversationPublic, type PageMeta } from "@/lib/api";
 
 export default function ConversationsPage() {
   const [items, setItems] = useState<ConversationPublic[] | null>(null);
+  const [meta, setMeta] = useState<PageMeta | null>(null);
+  const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listConversations()
-      .then(setItems)
+    listConversations({ page, page_size: 20 })
+      .then((res) => {
+        setItems(res.items);
+        setMeta(res.meta);
+      })
       .catch((err) => setError(err instanceof ApiError ? err.message : "No se pudo cargar la mensajería."));
-  }, []);
+  }, [page]);
 
   return (
     <AdminShell>
@@ -53,6 +58,7 @@ export default function ConversationsPage() {
             </tbody>
           </Table>
         )}
+        {meta && <Pagination page={meta.page} pages={meta.pages} total={meta.total} onPageChange={setPage} />}
       </div>
     </AdminShell>
   );

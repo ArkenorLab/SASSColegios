@@ -54,3 +54,27 @@ class MediaPublic(BaseModel):
 class MediaDownloadResponse(BaseModel):
     url: str
     expires_in: int
+
+
+class AlbumPageMeta(BaseModel):
+    page: int
+    page_size: int
+    total: int
+    pages: int
+
+
+class AlbumPage(BaseModel):
+    items: list[AlbumPublic]
+    meta: AlbumPageMeta
+
+
+class MediaPageMeta(BaseModel):
+    page: int
+    page_size: int
+    total: int
+    pages: int
+
+
+class MediaPage(BaseModel):
+    items: list[MediaPublic]
+    meta: MediaPageMeta
