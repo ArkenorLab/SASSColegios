@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, Text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -85,7 +85,15 @@ class Message(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"))
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
+    # Nullable desde la Fase 42 (adjuntos): un mensaje puede ser solo un
+    # archivo, sin texto — `app.services.messaging.send_message` exige que
+    # al menos uno de los dos (`body`/adjunto) esté presente.
+    body: Mapped[str | None] = mapped_column(Text, default=None)
+    attachment_storage_key: Mapped[str | None] = mapped_column(String(300), default=None)
+    # Nombre original del archivo, solo para mostrarlo en el hilo — la key
+    # de storage ya es opaca (`secrets.token_hex`, ver
+    # `app.services.messaging.send_message`), nunca el nombre real.
+    attachment_filename: Mapped[str | None] = mapped_column(String(255), default=None)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")

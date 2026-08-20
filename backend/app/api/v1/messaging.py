@@ -1,12 +1,30 @@
 import math
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_institution_id, require_permission
+from app.core.tokens import verify_token
 from app.db.enums import DIRECTOR_CONVERSATION_KINDS, ConversationKind
 from app.db.models import Conversation, User
 from app.db.session import get_db
+from app.domain.files import InvalidFileError, detect_content_type, validate_message_attachment_file
+from app.infrastructure.storage import (
+    DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
+    MESSAGE_ATTACHMENT_DOWNLOAD_SALT,
+    get_file_storage,
+)
 from app.repositories import guardians as guardians_repo
 from app.repositories import messaging as messaging_repo
 from app.repositories import students as students_repo
@@ -15,7 +33,7 @@ from app.schemas.messaging import (
     ConversationPage,
     ConversationPageMeta,
     ConversationPublic,
-    MessageCreate,
+    MessageAttachmentDownloadResponse,
     MessagePage,
     MessagePublic,
     MessagingContactPublic,
@@ -366,21 +384,91 @@ async def list_messages(
 )
 async def send_message(
     conversation_id: int,
-    payload: MessageCreate,
     request: Request,
+    body: str | None = Form(default=None),
+    file: UploadFile | None = File(default=None),
     user: User = Depends(require_permission("messaging:write")),
     db: AsyncSession = Depends(get_db),
 ) -> MessagePublic:
     conversation = await _get_conversation_or_404(db, user, conversation_id)
 
-    message = await messaging_service.send_message(
-        db,
-        conversation=conversation,
-        sender=user,
-        body=payload.body,
-        ip_address=_client_ip(request),
-    )
+    body = body.strip() if body else None
+    if body is not None and len(body) > 4000:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "El mensaje no puede superar 4000 caracteres."
+        )
+
+    attachment_content: bytes | None = None
+    if file is not None:
+        content = await file.read()
+        try:
+            validate_message_attachment_file(content)
+        except InvalidFileError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        attachment_content = content
+
+    try:
+        message = await messaging_service.send_message(
+            db,
+            conversation=conversation,
+            sender=user,
+            body=body,
+            attachment_content=attachment_content,
+            attachment_filename=file.filename if file is not None else None,
+            ip_address=_client_ip(request),
+        )
+    except messaging_service.EmptyMessageError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return MessagePublic.from_model(message)
+
+
+@router.get(
+    "/{conversation_id}/messages/{message_id}/attachment/download-url",
+    response_model=MessageAttachmentDownloadResponse,
+)
+async def get_message_attachment_download_url(
+    conversation_id: int,
+    message_id: int,
+    user: User = Depends(require_permission("messaging:read")),
+    db: AsyncSession = Depends(get_db),
+) -> MessageAttachmentDownloadResponse:
+    await _get_conversation_or_404(db, user, conversation_id)
+
+    message = await messaging_repo.get_message(db, conversation_id, message_id)
+    if message is None or message.attachment_storage_key is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Este mensaje no tiene un archivo adjunto.")
+
+    url = await get_file_storage().generate_download_url(
+        key=message.attachment_storage_key,
+        download_path="/api/v1/conversations/messages/attachment/download",
+        salt=MESSAGE_ATTACHMENT_DOWNLOAD_SALT,
+    )
+    return MessageAttachmentDownloadResponse(url=url, expires_in=DEFAULT_DOWNLOAD_URL_TTL_SECONDS)
+
+
+@router.get("/messages/attachment/download/{token}")
+async def download_message_attachment(token: str) -> Response:
+    """Descarga real vía URL firmada — sin autenticación de sesión a
+
+    propósito: la autorización ya se validó al emitir la URL
+    (`get_message_attachment_download_url`, que exige ser participante de
+    la conversación) — mismo patrón que `reports.download_report`.
+    """
+    payload = verify_token(
+        token,
+        salt=MESSAGE_ATTACHMENT_DOWNLOAD_SALT,
+        max_age_seconds=DEFAULT_DOWNLOAD_URL_TTL_SECONDS,
+    )
+    if payload is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Enlace de descarga inválido o vencido.")
+
+    try:
+        content = await get_file_storage().read(key=payload["key"])
+    except FileNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Archivo no encontrado.") from exc
+
+    content_type = detect_content_type(content)
+    return Response(content=content, media_type=content_type)
 
 
 @router.post("/{conversation_id}/read", status_code=status.HTTP_204_NO_CONTENT)

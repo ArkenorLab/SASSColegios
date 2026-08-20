@@ -1,6 +1,7 @@
 MAX_REPORT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_PHOTO_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB — fotos de galería, un poco más grandes
 MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB — un logo institucional, mucho más chico
+MAX_MESSAGE_ATTACHMENT_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB — igual que un boletín
 
 # "Números mágicos" de cada formato — se valida el contenido real del
 # archivo, nunca el Content-Type ni la extensión que declara el cliente
@@ -52,6 +53,17 @@ def validate_photo_file(content: bytes) -> str:
     if content_type not in _PHOTO_CONTENT_TYPES:
         raise InvalidFileError("Tipo de archivo no permitido (solo JPG o PNG).")
     return content_type
+
+
+def validate_message_attachment_file(content: bytes) -> str:
+    """Adjuntos de mensajería (Fase 42, sección 22 del requerimiento) —
+
+    mismo formato permitido que un boletín (PDF/JPG/PNG: un acudiente
+    podría querer mandar una foto o un documento escaneado), mismo límite
+    de tamaño.
+    """
+    _validate_size(content, MAX_MESSAGE_ATTACHMENT_SIZE_BYTES)
+    return detect_content_type(content)
 
 
 def validate_logo_file(content: bytes) -> str:

@@ -82,7 +82,7 @@ async def test_sending_a_message_notifies_the_other_side(
     padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, padre, "Pass1234!")
     conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
-    await client.post(f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Hola"})
+    await client.post(f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Hola"})
 
     await login(client, director, "Pass1234!")
 
@@ -99,7 +99,7 @@ async def test_mark_notification_read_and_read_all(client: AsyncClient) -> None:
     padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, padre, "Pass1234!")
     conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
-    await client.post(f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Hola"})
+    await client.post(f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Hola"})
 
     await login(client, director, "Pass1234!")
     notifications_page = (await client.get("/api/v1/notifications")).json()
@@ -125,7 +125,7 @@ async def test_cannot_mark_someone_elses_notification_as_read(client: AsyncClien
     padre = await create_user(password="Pass1234!", role_name="PADRE")
     await login(client, padre, "Pass1234!")
     conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
-    await client.post(f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Hola"})
+    await client.post(f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Hola"})
 
     await login(client, director, "Pass1234!")
     notifications = (await client.get("/api/v1/notifications")).json()["items"]

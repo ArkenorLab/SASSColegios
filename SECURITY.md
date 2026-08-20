@@ -20,6 +20,7 @@ transversal a todas las fases del roadmap.
 | Fuga de archivos privados | URLs firmadas con expiración corta, nunca bucket público, verificación de autorización antes de emitir la URL |
 | Fuga cross-tenant (multi-institución) | Toda consulta que resuelve un recurso por `id` filtra primero por `institution_id` de la sesión; las primitivas anti-IDOR además verifican `institution_id` por sí mismas como segunda capa, sin depender de que el caller lo haya hecho bien |
 | Condiciones de carrera (TOCTOU) | Invariantes de negocio reforzadas con restricciones `UNIQUE` a nivel de base de datos, nunca solo un `SELECT` previo en la app — la app maneja el conflicto (`IntegrityError`) en vez de asumir que su propia lectura sigue siendo válida al momento de escribir |
+| SSRF (Server-Side Request Forgery) | El backend nunca hace un `fetch`/HTTP request a una URL provista por el usuario (ej. `Institution.logo_url`, un link externo pegado a mano) — certificados PDF y adjuntos de mensajería solo embeben/sirven archivos que el propio usuario subió como archivo real, validado por magic bytes |
 
 Principio aplicado a toda funcionalidad nueva: antes de construirla, se
 documenta explícitamente "¿cómo podría abusar de esto un usuario malicioso?" y
@@ -100,9 +101,6 @@ de producción real.
   (`POST /api/v1/institutions/me/logo`) sigue exactamente el mismo
   patrón de URL firmada de corta duración que boletines/galería —
   nunca un archivo servido por path público directo.
-- **Pendiente, sin fase asignada**: configuración institucional vía API
-  (hoy solo existe por acceso directo a la base) — ver la nota en API.md,
-  sección "Grupos de endpoints planeados".
 - **Implementado (Fase 30)**: `mark_conversation_read` capturaba
   `IntegrityError` sin manejarlo — misma condición de carrera que la de
   la Fase 28, esta vez contra la primary key compuesta de `MessageRead`
@@ -110,6 +108,79 @@ de producción real.
   el mismo patrón: se captura el conflicto y se descarta el intento en
   vez de propagar un 500, porque el otro request concurrente ya logró el
   mismo efecto.
+- **Implementado (Fase 33)**: Super Admin de plataforma — un rol global
+  (`SUPERADMIN`, sin institución) con un único permiso exclusivo
+  (`platform:manage`), nunca incluido en el conjunto "todos los
+  permisos" que recibe un DIRECTOR (si no, cualquier institución nueva
+  le daría a su Director acceso a suspender/activar cualquier otra
+  institución). `app.repositories.platform` documenta explícitamente
+  cuáles son las únicas consultas legítimamente cross-tenant del
+  sistema. Ver "Hallazgos de la Fase 33" más abajo — hay una decisión de
+  seguridad deliberada, no un olvido, sobre qué NO expone esta API.
+- **Implementado (Fase 34)**: anti-IDOR de calificaciones
+  (`user_can_grade`) — un DOCENTE solo puede calificar dentro de sus
+  propias asignaciones (`TeacherAssignment`), nunca "cualquier materia
+  de cualquier curso" solo por tener el permiso `scores:write`.
+- **Implementado (Fase 36)**: paginación de eventos/mensajería/galería
+  pasa de "traer todo y filtrar en Python" a un filtro de visibilidad
+  expresado en SQL (`ColumnElement[bool]` armado en el service, inyectado
+  en el `WHERE` del repo) — antes de esto, `COUNT`/`LIMIT`/`OFFSET`
+  operaban sobre el conjunto SIN filtrar por visibilidad, con el riesgo
+  de que un cambio futuro en el post-filtrado de Python filtrara mal y
+  dejara pasar filas de otro alcance en una página.
+- **Implementado (Fase 37)**: cierra el pendiente que este documento
+  tenía anotado más arriba ("configuración institucional vía API") —
+  `GET/PATCH /settings/mora-policy` bajo el permiso `settings:manage`,
+  ya no hace falta acceso directo a la base. De encargo: `POST /users/
+  {id}/force-password-change` rechaza explícitamente que un actor se
+  apunte a sí mismo (un Director no puede "forzarse" su propio cambio de
+  contraseña por esta vía — usaría el flujo normal de cambio de
+  contraseña, que sí valida la contraseña actual).
+- **Implementado (Fase 38)**: alta de cuentas ESTUDIANTE (mismo patrón
+  de token firmado y de un solo uso que Acudiente/personal). Encontrado
+  y corregido ANTES de mergear (no por un test que fallara): las
+  primitivas `user_can_view_student`/`_event`/`_album` estaban escritas
+  como "si no es PADRE, ve todo" — agregar ESTUDIANTE a ese universo
+  habría expuesto a cualquier estudiante el listado completo de
+  estudiantes/eventos/álbumes de su institución. Corregido con una rama
+  ESTUDIANTE explícita en cada una, antes de la rama genérica de
+  personal. Un segundo hueco relacionado: dar a ESTUDIANTE el permiso
+  `students:read` (necesario para `GET /students/{su_propio_id}`)
+  habría dejado `GET /students` (el listado) sin filtrar para ese rol —
+  cerrado con el mismo scoping por rol que ya tenía PADRE.
+- **Implementado (Fase 40)**: `GET /platform/audit-logs` — auditoría
+  cross-tenant exclusiva de `platform:manage`, misma justificación que
+  el resto de `app.repositories.platform`. `PATCH /platform/
+  institutions/{id}` deja `slug`/`status` fuera a propósito: `slug` es
+  la URL de login ya repartida (cambiarla rompería enlaces), `status`
+  tiene su propio endpoint con su propia acción de auditoría.
+- **Implementado (Fase 41)**: mensajería más allá de Director↔Padre.
+  El viejo índice único global de `conversation_participants.user_id`
+  (Fase 28) se reemplaza por dos índices únicos PARCIALES de Postgres
+  — el mismo principio de "la base de datos tiene la última palabra
+  sobre una carrera, nunca un `SELECT` previo en la app" de la fila
+  "Condiciones de carrera" de la tabla de amenazas, aplicado con la
+  granularidad correcta ahora que un usuario puede tener más de una
+  conversación. Controlar "quién puede hablar con quién" para
+  Docente↔Padre/Docente↔Estudiante se resuelve verificando que ambos
+  comparten un curso real (`TeacherAssignment` ∩ matrícula), nunca
+  confiando en que el rol solo baste. Encontrado y corregido antes de
+  mergear: dos funciones de este flujo usaban un `assert` como única
+  defensa de autorización (`"un PADRE siempre tiene un Guardian
+  propio"`) — cierto en el flujo real, pero un `assert` nunca debería
+  ser la última línea de un chequeo de autorización (se puede
+  deshabilitar con Python `-O`, y de hecho un test lo tumbó con un 500
+  en vez de un 403). Reemplazado por una validación explícita.
+- **Implementado (Fase 42)**: archivos adjuntos en mensajería — mismo
+  patrón que boletines/galería/logo (magic bytes reales, nunca
+  extensión/Content-Type declarado; key de storage opaca, nunca el
+  nombre real del archivo; descarga vía URL firmada de corta duración
+  emitida solo si el solicitante es participante real de la
+  conversación). El certificado PDF (Fase 41) y los adjuntos de
+  mensajería comparten la misma decisión deliberada: nunca traer un
+  `logo_url`/URL externa por HTTP desde el backend — sería un vector de
+  SSRF — solo se sirve contenido que la propia institución/usuario
+  subió como archivo.
 
 ### Incidente detectado en la Fase 5 (corregido antes de mergear)
 
@@ -161,9 +232,10 @@ contra lo que la documentación decía) y se corrigieron cuatro huecos reales:
 También se encontró (documentado en API.md) que el grupo de endpoints de
 administración (`/users /roles /permissions /audit-logs`) nunca tuvo una
 fase real asignada tras la planeación inicial de FASE 0 — resuelto en las
-Fases 19/20 (ver arriba). Solo queda pendiente `/settings` (configuración
-institucional, ej. política de mora), hoy únicamente editable por acceso
-directo a la base.
+Fases 19/20 (ver arriba). `/settings` (configuración institucional, ej.
+política de mora) quedó pendiente hasta la Fase 37 (ver "Implementado
+(Fase 37)" más abajo) — hoy ya no hace falta acceso directo a la base
+para ninguno de los cuatro grupos.
 
 ### Hallazgos de la Fase 25 (auditoría de aislamiento multi-tenant)
 
@@ -211,6 +283,51 @@ guardrail nuevo gratis. Sin cambio de firma en ninguna de las 6 funciones
 ni en sus call-sites — `user.institution_id` y el `institution_id` del
 propio recurso (directo o vía el `Student` que la función ya carga)
 alcanzan para el chequeo.
+
+### Hallazgos de la Fase 33 (Super Admin de plataforma — decisión deliberada, no un gap)
+
+Al construir el rol global `SUPERADMIN` se decidió explícitamente **no**
+exponer ningún endpoint que cree cuentas Super Admin nuevas —
+`app.services.roles.seed_platform_role` lo deja documentado en el
+propio código: ese rol solo se crea (de forma idempotente) desde
+`scripts/seed.py`, con acceso directo a la base. Razón: una API que
+permitiera crear más Super Admins convertiría cualquier cuenta Super
+Admin comprometida en un vector de escalación de privilegios sin
+límite (mintear más cuentas del máximo nivel sin volver a tocar la
+base de datos). Esto se revisó de nuevo en la Fase 40 (edición de
+instituciones + auditoría cross-tenant) y se mantuvo la misma decisión
+— ver progress.md, Fase 40, para el detalle de qué se construyó en su
+lugar.
+
+### Hallazgos de la Fase 38 (Portal Estudiante — encontrado antes de mergear, no por un test)
+
+Ver también el bullet "Implementado (Fase 38)" más arriba. Se documenta
+acá aparte porque es el mismo patrón de hallazgo que la Fase 25/27
+(una primitiva anti-IDOR escrita para dos casos que deja de sostenerse
+al agregar un tercero): `user_can_view_student`/`_event`/`_album`
+asumían "si no es PADRE, el rol ve todo" — cierto mientras las únicas
+opciones eran PADRE y personal de la institución. Agregar el rol
+ESTUDIANTE a ese universo sin una rama propia lo habría hecho caer en
+"ve todo", exactamente el mismo tipo de error que el incidente de la
+Fase 5. Ninguno de los dos huecos llegó a `develop`: se encontraron
+durante la propia construcción de la fase, antes de la revisión final.
+
+### Hallazgos de la Fase 41 (mensajería — `assert` como autorización)
+
+Ver también el bullet "Implementado (Fase 41)" más arriba. Vale la
+pena remarcarlo aparte porque es una categoría de error distinta a las
+anteriores (no un chequeo faltante, sino un chequeo presente pero con
+el mecanismo equivocado): `get_or_create_guardian_teacher_conversation`/
+`_student_teacher_conversation` usaban un `assert` de Python como si
+fuera la validación de autorización. Un `assert` está pensado para
+invariantes internas del programa, no para condiciones que dependen de
+datos externos (acá, si el `Guardian`/`Student` fue creado por el
+flujo real de activación) — además de desaparecer con `python -O`,
+al fallar produce un `AssertionError` sin manejar (500), no el `403`
+que un chequeo de autorización real debería devolver. Encontrado por
+el primer test que ejercitó una cuenta creada por el helper de pruebas
+(sin el vínculo que el `assert` daba por garantizado), corregido antes
+de mergear.
 
 ## Recordatorios generales
 

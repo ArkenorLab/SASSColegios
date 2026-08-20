@@ -38,19 +38,27 @@ class MessagingContactsPublic(BaseModel):
     students: list[MessagingContactPublic] = Field(default_factory=list)
 
 
-class MessageCreate(BaseModel):
-    body: str = Field(min_length=1, max_length=4000)
-
-
 class MessagePublic(BaseModel):
     id: int
     sender_id: int
-    body: str
+    body: str | None
+    attachment_filename: str | None
     sent_at: datetime
 
     @classmethod
     def from_model(cls, obj: Message) -> "MessagePublic":
-        return cls(id=obj.id, sender_id=obj.sender_id, body=obj.body, sent_at=obj.sent_at)
+        return cls(
+            id=obj.id,
+            sender_id=obj.sender_id,
+            body=obj.body,
+            attachment_filename=obj.attachment_filename,
+            sent_at=obj.sent_at,
+        )
+
+
+class MessageAttachmentDownloadResponse(BaseModel):
+    url: str
+    expires_in: int
 
 
 class MessagePage(BaseModel):

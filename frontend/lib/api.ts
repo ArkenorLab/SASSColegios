@@ -956,7 +956,13 @@ export type ConversationPublic = {
   counterpart_label: string;
 };
 
-export type MessagePublic = { id: number; sender_id: number; body: string; sent_at: string };
+export type MessagePublic = {
+  id: number;
+  sender_id: number;
+  body: string | null;
+  attachment_filename: string | null;
+  sent_at: string;
+};
 
 export type MessagingContact = {
   user_id: number;
@@ -1020,11 +1026,20 @@ export function listMessages(conversationId: number, params: { page?: number; pa
   );
 }
 
-export function sendMessage(conversationId: number, body: string) {
+export function sendMessage(conversationId: number, payload: { body?: string; file?: File }) {
+  const formData = new FormData();
+  if (payload.body) formData.set("body", payload.body);
+  if (payload.file) formData.set("file", payload.file);
   return request<MessagePublic>(`/api/v1/conversations/${conversationId}/messages`, {
     method: "POST",
-    body: JSON.stringify({ body }),
+    body: formData,
   });
+}
+
+export function getMessageAttachmentDownloadUrl(conversationId: number, messageId: number) {
+  return request<{ url: string; expires_in: number }>(
+    `/api/v1/conversations/${conversationId}/messages/${messageId}/attachment/download-url`,
+  );
 }
 
 export function markConversationRead(conversationId: number) {

@@ -38,7 +38,7 @@ async def test_padre_starts_conversation_and_sends_message(client: AsyncClient) 
     conversation_id = create_response.json()["id"]
 
     message_response = await client.post(
-        f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Hola, tengo una duda."}
+        f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Hola, tengo una duda."}
     )
     assert message_response.status_code == 201
     assert message_response.json()["body"] == "Hola, tengo una duda."
@@ -109,7 +109,7 @@ async def test_new_director_sees_conversation_created_before_they_existed(
     conversation_id = create_response.json()["id"]
     await client.post(
         f"/api/v1/conversations/{conversation_id}/messages",
-        json={"body": "¿Hay reunión el viernes?"},
+        data={"body": "¿Hay reunión el viernes?"},
     )
 
     new_director = await create_user(password="Pass1234!", role_name="DIRECTOR")
@@ -123,7 +123,7 @@ async def test_new_director_sees_conversation_created_before_they_existed(
     assert conversation_id in ids
 
     reply_response = await client.post(
-        f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Sí, a las 4pm."}
+        f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Sí, a las 4pm."}
     )
     assert reply_response.status_code == 201
 
@@ -142,7 +142,7 @@ async def test_mark_conversation_read_clears_unread_count(client: AsyncClient) -
     await _as_padre(client)
     conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
     await client.post(
-        f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Mensaje 1"}
+        f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Mensaje 1"}
     )
 
     await _as_director(client)
@@ -184,7 +184,7 @@ async def test_mark_conversation_read_recovers_from_concurrent_duplicate(
     conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
     message_id = (
         await client.post(
-            f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Hola"}
+            f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Hola"}
         )
     ).json()["id"]
 
@@ -207,7 +207,7 @@ async def test_list_messages_paginated(client: AsyncClient) -> None:
     conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
     for i in range(3):
         await client.post(
-            f"/api/v1/conversations/{conversation_id}/messages", json={"body": f"Mensaje {i}"}
+            f"/api/v1/conversations/{conversation_id}/messages", data={"body": f"Mensaje {i}"}
         )
 
     response = await client.get(f"/api/v1/conversations/{conversation_id}/messages")
@@ -219,6 +219,94 @@ async def test_list_messages_paginated(client: AsyncClient) -> None:
     # Fase 36: `pages` faltaba en esta respuesta desde siempre, a
     # diferencia de todos los demás listados paginados del sistema.
     assert body["pages"] == 1
+
+
+# --- Fase 42: archivos adjuntos ------------------------------------------
+
+
+def _fake_pdf(marker: bytes = b"contenido") -> bytes:
+    return b"%PDF-1.4\n" + marker
+
+
+async def test_send_message_with_attachment_and_no_body(client: AsyncClient) -> None:
+    await _as_padre(client)
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+
+    response = await client.post(
+        f"/api/v1/conversations/{conversation_id}/messages",
+        files={"file": ("comprobante.pdf", _fake_pdf(), "application/pdf")},
+    )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["body"] is None
+    assert body["attachment_filename"] == "comprobante.pdf"
+
+
+async def test_send_message_rejects_empty_body_and_no_attachment(client: AsyncClient) -> None:
+    await _as_padre(client)
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+
+    response = await client.post(f"/api/v1/conversations/{conversation_id}/messages", data={})
+
+    assert response.status_code == 400
+
+
+async def test_send_message_rejects_invalid_attachment_type(client: AsyncClient) -> None:
+    await _as_padre(client)
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+
+    response = await client.post(
+        f"/api/v1/conversations/{conversation_id}/messages",
+        data={"body": "Adjunto un archivo raro"},
+        files={"file": ("virus.exe", b"MZ\x90\x00binario", "application/octet-stream")},
+    )
+
+    assert response.status_code == 400
+
+
+async def test_only_conversation_participants_can_download_attachment(client: AsyncClient) -> None:
+    await _as_padre(client)
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+    message_id = (
+        await client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            files={"file": ("foto.png", b"\x89PNG\r\n\x1a\n" + b"contenido", "image/png")},
+        )
+    ).json()["id"]
+
+    download_url_response = await client.get(
+        f"/api/v1/conversations/{conversation_id}/messages/{message_id}/attachment/download-url"
+    )
+    assert download_url_response.status_code == 200
+    download_path = download_url_response.json()["url"]
+
+    download_response = await client.get(download_path)
+    assert download_response.status_code == 200
+    assert download_response.headers["content-type"] == "image/png"
+    assert download_response.content == b"\x89PNG\r\n\x1a\n" + b"contenido"
+
+    await _as_padre(client)
+    forbidden_response = await client.get(
+        f"/api/v1/conversations/{conversation_id}/messages/{message_id}/attachment/download-url"
+    )
+    assert forbidden_response.status_code == 404
+
+
+async def test_message_without_attachment_has_no_download_url(client: AsyncClient) -> None:
+    await _as_padre(client)
+    conversation_id = (await client.post("/api/v1/conversations")).json()["id"]
+    message_id = (
+        await client.post(
+            f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Solo texto"}
+        )
+    ).json()["id"]
+
+    response = await client.get(
+        f"/api/v1/conversations/{conversation_id}/messages/{message_id}/attachment/download-url"
+    )
+
+    assert response.status_code == 404
 
 
 # --- Fase 41: Docente↔Padre, Director↔Docente, Docente↔Estudiante --------
@@ -336,7 +424,7 @@ async def test_docente_starts_conversation_with_direction(client: AsyncClient) -
 
     message_response = await client.post(
         f"/api/v1/conversations/{create_response.json()['id']}/messages",
-        json={"body": "¿Cuándo es la reunión de profesores?"},
+        data={"body": "¿Cuándo es la reunión de profesores?"},
     )
     assert message_response.status_code == 201
 
@@ -388,7 +476,7 @@ async def test_padre_messages_teacher_of_their_child(client: AsyncClient) -> Non
 
     message_response = await client.post(
         f"/api/v1/conversations/{conversation_id}/messages",
-        json={"body": "¿Cómo va mi hijo en la materia?"},
+        data={"body": "¿Cómo va mi hijo en la materia?"},
     )
     assert message_response.status_code == 201
 
@@ -402,7 +490,7 @@ async def test_padre_messages_teacher_of_their_child(client: AsyncClient) -> Non
     teacher_ids = {c["id"] for c in (await client.get("/api/v1/conversations")).json()["items"]}
     assert conversation_id in teacher_ids
     reply_response = await client.post(
-        f"/api/v1/conversations/{conversation_id}/messages", json={"body": "Va muy bien."}
+        f"/api/v1/conversations/{conversation_id}/messages", data={"body": "Va muy bien."}
     )
     assert reply_response.status_code == 201
 

@@ -332,17 +332,32 @@ async def list_messages(
 
 
 async def create_message(
-    db: AsyncSession, *, conversation_id: int, sender_id: int, body: str
+    db: AsyncSession,
+    *,
+    conversation_id: int,
+    sender_id: int,
+    body: str | None,
+    attachment_storage_key: str | None = None,
+    attachment_filename: str | None = None,
 ) -> Message:
     message = Message(
         conversation_id=conversation_id,
         sender_id=sender_id,
         body=body,
+        attachment_storage_key=attachment_storage_key,
+        attachment_filename=attachment_filename,
         sent_at=datetime.now(UTC),
     )
     db.add(message)
     await db.flush()
     return message
+
+
+async def get_message(db: AsyncSession, conversation_id: int, message_id: int) -> Message | None:
+    stmt = select(Message).where(
+        Message.conversation_id == conversation_id, Message.id == message_id
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
 
 
 async def list_unread_message_ids(

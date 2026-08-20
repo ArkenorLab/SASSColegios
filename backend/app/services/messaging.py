@@ -1,9 +1,12 @@
+import secrets
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_institution_id
 from app.db.enums import DIRECTOR_CONVERSATION_KINDS, AuditResult, ConversationKind
 from app.db.models import Conversation, Message, User
+from app.infrastructure.storage import get_file_storage
 from app.repositories import enrollments as enrollments_repo
 from app.repositories import grading as grading_repo
 from app.repositories import guardians as guardians_repo
@@ -19,6 +22,10 @@ class MessagingServiceError(Exception):
 
 
 class NoDirectorAvailableError(MessagingServiceError):
+    pass
+
+
+class EmptyMessageError(MessagingServiceError):
     pass
 
 
@@ -288,10 +295,39 @@ async def get_or_create_student_teacher_conversation(
 
 
 async def send_message(
-    db: AsyncSession, *, conversation: Conversation, sender: User, body: str, ip_address: str | None
+    db: AsyncSession,
+    *,
+    conversation: Conversation,
+    sender: User,
+    body: str | None,
+    attachment_content: bytes | None = None,
+    attachment_filename: str | None = None,
+    ip_address: str | None,
 ) -> Message:
+    """`attachment_content` ya viene validado (tamaño/firma real del
+
+    archivo) por el llamador — mismo reparto de responsabilidades que
+    `reports_service.upload_report` (Fase 42, sección 22 del
+    requerimiento: "Archivos", nunca implementado hasta ahora ni para
+    Director↔Padre).
+    """
+    if not body and attachment_content is None:
+        raise EmptyMessageError("Un mensaje necesita texto, un archivo adjunto, o los dos.")
+
+    attachment_storage_key = None
+    if attachment_content is not None:
+        # Key opaca (nunca el nombre real del archivo, ver el modelo
+        # `Message`) — mismo patrón que `institutions_service.upload_logo`.
+        attachment_storage_key = f"messages/{conversation.id}/{secrets.token_hex(16)}"
+        await get_file_storage().save(key=attachment_storage_key, content=attachment_content)
+
     message = await messaging_repo.create_message(
-        db, conversation_id=conversation.id, sender_id=sender.id, body=body
+        db,
+        conversation_id=conversation.id,
+        sender_id=sender.id,
+        body=body,
+        attachment_storage_key=attachment_storage_key,
+        attachment_filename=attachment_filename if attachment_storage_key else None,
     )
 
     # A quién avisar (Fase 39, generalizado en la 41): en un kind "de rol"

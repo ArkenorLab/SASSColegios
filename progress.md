@@ -9,9 +9,10 @@
 # paginación de eventos/mensajería/galería (Fase 36), forzar cambio de
 # contraseña + configuración institucional (Fase 37), Portal Estudiante
 # (Fase 38), Notificaciones de negocio (Fase 39), Super Admin: editar
-# instituciones + auditoría cross-tenant (Fase 40) y mensajería
+# instituciones + auditoría cross-tenant (Fase 40), mensajería
 # Docente↔Padre/Director↔Docente/Docente↔Estudiante + logo real en
-# certificados (Fase 41)
+# certificados (Fase 41), archivos adjuntos en mensajería + SECURITY.md
+# puesto al día (Fase 42)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -2236,8 +2237,100 @@ individuales).
 ### Sigue pendiente después de la Fase 41
 
 Infraestructura de producción (necesita decisión de proveedor/dominio
-del cliente). Archivos adjuntos en mensajería — la sección 22 del
-requerimiento los pide, pero nunca se construyeron ni para Director↔
-Padre; sigue sin implementarse en ningún kind. Cobertura E2E floja en
-roles/usuarios/auditoría/certificados/materias(admin)/configuración.
-`SECURITY.md` desactualizado desde la Fase 30.
+del cliente). ~~Archivos adjuntos en mensajería~~ — construidos en la
+Fase 42. Cobertura E2E floja en roles/usuarios/auditoría/certificados/
+materias(admin)/configuración. ~~`SECURITY.md` desactualizado desde la
+Fase 30~~ — puesto al día en la Fase 42.
+
+## Fase 42 — Archivos adjuntos en mensajería + `SECURITY.md` al día
+
+Pedido explícito del cliente: cerrar el último punto de la sección 22
+del requerimiento ("Archivos", nunca implementado ni para Director↔
+Padre) y traer `SECURITY.md` al día — quedó congelado en la Fase 30,
+sin documentar Super Admin (Fase 33), el hardening de ESTUDIANTE (Fase
+38), notificaciones (Fase 39), ni la mensajería expandida (Fase 41). De
+paso se confirmó el alcance de mensajería ya cubre lo pedido: los 4
+pares (Director↔Padre, Director↔Docente, Docente↔Padre, Docente↔
+Estudiante) ya permiten que cada rol involucrado se comunique con los
+demás, con historial persistente (nunca se borra un mensaje) y estado
+leído/no leído — ninguno de los otros pares mencionados alguna vez en
+el requerimiento (Director↔Estudiante, Padre↔Padre, Docente↔Docente)
+está pedido en ningún lado; no se inventó ninguno nuevo.
+
+### Backend
+
+- `Message.body` pasa a nullable (un mensaje puede ser solo un archivo,
+  sin texto) y gana `attachment_storage_key`/`attachment_filename` —
+  migración `4a0f66647071`. `attachment_storage_key` es una key opaca
+  (`secrets.token_hex`, igual que `institutions_service.upload_logo`),
+  nunca el nombre real del archivo — ese solo se guarda en
+  `attachment_filename`, exclusivamente para mostrarlo en el hilo.
+- `domain.files.validate_message_attachment_file` (nuevo) — mismo
+  formato permitido que un boletín (PDF/JPG/PNG por magic bytes reales,
+  nunca extensión/Content-Type declarado), mismo límite de 10MB.
+- `POST /conversations/{id}/messages` pasa de JSON a `multipart/form-
+  data` (`body` y/o `file`, al menos uno de los dos —
+  `EmptyMessageError` si llegan los dos vacíos). `GET .../messages/
+  {id}/attachment/download-url` (nuevo, exige ser participante real de
+  la conversación — mismo chequeo que ver la conversación) + `GET
+  /conversations/messages/attachment/download/{token}` (nuevo, público
+  vía token firmado de corta duración) — mismo patrón de URL firmada
+  que boletines/galería/logo, nunca un archivo servido por path público
+  directo.
+- 5 tests nuevos en `test_messaging.py` (adjunto sin texto, rechazo de
+  mensaje vacío sin adjunto, rechazo de tipo de archivo inválido,
+  descarga real con contenido byte-a-byte + anti-IDOR de quién puede
+  pedir la URL de descarga, mensaje sin adjunto no tiene URL de
+  descarga). **272/272 tests de backend pasando**, `ruff`/`black`/
+  `mypy app` limpios.
+
+### Frontend
+
+- `ConversationThread.tsx` — el formulario de envío se extrae a
+  `MessageComposer`, montado con `key={conversationId}` desde el padre:
+  cambiar de conversación reinicia el archivo elegido/texto a medio
+  escribir con un remount de React en vez de un `setState` manual
+  dentro de un efecto (el linter nuevo de React lo marca como
+  "cascading renders", con razón). Cada burbuja de mensaje con adjunto
+  muestra un botón "📎 nombre-del-archivo.ext" que pide la URL firmada
+  al hacer click y la abre en una pestaña nueva — nunca precarga la URL
+  de todos los mensajes del hilo de una.
+
+### Validado
+
+`frontend/e2e/messaging-attachments.spec.ts` (nuevo, committeado): un
+Acudiente le manda a Dirección un PNG real de 1x1 (generado en un
+directorio temporal del SO, nunca dentro del repo) sin ningún texto, y
+lo vuelve a descargar confirmando que la URL firmada sirve exactamente
+el mismo contenido. **17/17 tests de Playwright pasando** corridos en
+serie.
+
+### `SECURITY.md`
+
+Puesto al día con las Fases 33-42: Super Admin de plataforma (permiso
+exclusivo `platform:manage`, y por qué crear más Super Admins desde la
+API es una no-decisión deliberada, no un olvido — sección nueva de
+"Hallazgos"), anti-IDOR de calificaciones (Fase 34), paginación con
+filtro de visibilidad en SQL (Fase 36), cierre del pendiente histórico
+de "configuración institucional vía API" (Fase 37), el hardening
+proactivo de ESTUDIANTE (Fase 38, sección nueva de "Hallazgos"),
+auditoría cross-tenant de plataforma (Fase 40), el modelo de mensajería
+con índices únicos parciales + el hallazgo de un `assert` usado como
+autorización (Fase 41, sección nueva de "Hallazgos"), y adjuntos +
+SSRF (Fase 42). La tabla de amenazas OWASP gana una fila nueva (SSRF)
+que ya estaba mitigada en la práctica (certificados/adjuntos) pero
+nunca aparecía documentada como su propia categoría.
+
+### Sigue pendiente después de la Fase 42
+
+Infraestructura de producción — sigue siendo el único pendiente
+funcional real, y sigue bloqueado en una decisión que no me
+corresponde: elegir proveedor/dominio y entregar credenciales. Cuando
+el cliente decida, hay que ejecutar (no solo documentar, ya está listo
+en `DEPLOYMENT.md`/`MONITORING.md`/`BACKUPS.md`) el deploy real contra
+un VPS, conectar monitoreo externo, y sumar el job de E2E a CI (hoy
+`ci.yml` corre backend/frontend/build de Docker, nunca Playwright).
+Cobertura E2E floja en pantallas administrativas menos críticas
+(roles, usuarios, auditoría, certificados, materias del lado admin,
+configuración) — nunca bloqueante, cubierto indirectamente por los
+tests de backend de cada una.
