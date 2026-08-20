@@ -2323,14 +2323,21 @@ nunca aparecía documentada como su propia categoría.
 
 ### Sigue pendiente después de la Fase 42
 
-Infraestructura de producción — sigue siendo el único pendiente
-funcional real, y sigue bloqueado en una decisión que no me
-corresponde: elegir proveedor/dominio y entregar credenciales. Cuando
-el cliente decida, hay que ejecutar (no solo documentar, ya está listo
-en `DEPLOYMENT.md`/`MONITORING.md`/`BACKUPS.md`) el deploy real contra
-un VPS, conectar monitoreo externo, y sumar el job de E2E a CI (hoy
-`ci.yml` corre backend/frontend/build de Docker, nunca Playwright).
+**Infraestructura de producción — decisión tomada, ejecución manual del
+cliente.** El cliente eligió el proveedor: una VPC de la capa gratuita
+de Oracle Cloud. `DEPLOYMENT.md` ya está escrito específicamente para
+ese escenario (Always Free, incluye la nota sobre el shape real ARM
+Ampere A1 vs. x86) — queda como guía paso a paso lista para seguir,
+sin que me haga falta a mí tocar nada más acá; el cliente la va a
+ejecutar él mismo, con sus propias credenciales (nunca compartidas en
+este repo ni en esta conversación). Cuando el VPS/dominio existan de
+verdad, todavía quedaría conectar el monitoreo externo (Oracle Cloud
+alarms / Uptime Kuma, ver `MONITORING.md`) y sumar el job de E2E a CI
+(hoy `ci.yml` corre backend/frontend/build de Docker, nunca Playwright)
+— ninguno de los dos bloquea el deploy en sí.
+
 Cobertura E2E floja en pantallas administrativas menos críticas
 (roles, usuarios, auditoría, certificados, materias del lado admin,
 configuración) — nunca bloqueante, cubierto indirectamente por los
-tests de backend de cada una.
+tests de backend de cada una. Con esto, no queda ningún pendiente
+funcional real dentro del alcance que me corresponde construir.
