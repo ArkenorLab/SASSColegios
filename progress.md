@@ -8,7 +8,8 @@
 # aplicada a toda la app + tipografía + dashboard rediseñado (Fase 35),
 # paginación de eventos/mensajería/galería (Fase 36), forzar cambio de
 # contraseña + configuración institucional (Fase 37), Portal Estudiante
-# (Fase 38) y Notificaciones de negocio (Fase 39)
+# (Fase 38), Notificaciones de negocio (Fase 39) y Super Admin: editar
+# instituciones + auditoría cross-tenant (Fase 40)
 
 Este documento registra el trabajo de construir las pantallas que faltaban
 (panel de Director y portal de Acudiente), pedido explícitamente después de
@@ -2004,9 +2005,81 @@ proveedor/dominio y entregue credenciales antes de poder ejecutarse
 (deploy/monitoreo ya documentados y probados en dev, nunca contra un
 VPS real). Mensajería Docente↔Padre/Docente↔Estudiante/
 Director↔Docente (`requerimientos.md` §22, marcada "posteriormente",
-nunca construida). Super Admin de plataforma incompleto desde la Fase
-33 (no edita instituciones ni crea otros Super Admin). Cobertura E2E
-floja en roles/usuarios/auditoría/certificados/materias(admin)/
-plataforma/configuración. Logo de marca (Fase 29) no llega a los PDFs
-de certificados/boletines, que siguen con un placeholder. `SECURITY.md`
-desactualizado desde la Fase 30.
+nunca construida). ~~Super Admin de plataforma incompleto desde la Fase
+33 (no edita instituciones~~ — resuelto en la Fase 40 (~~ni crea otros
+Super Admin~~: a propósito, ver Fase 40). Cobertura E2E floja en
+roles/usuarios/auditoría/certificados/materias(admin)/configuración
+(`plataforma` ya cubierta desde la Fase 40). Logo de marca (Fase 29) no
+llega a los PDFs de certificados/boletines, que siguen con un
+placeholder. `SECURITY.md` desactualizado desde la Fase 30.
+
+## Fase 40 — Super Admin: editar instituciones + auditoría cross-tenant
+
+De los dos pendientes que la Fase 33 dejó explícitos, solo uno era un
+gap real. El código de esa fase ya documentaba por qué el otro es
+**intencional, no un olvido**: `seed_platform_role` deja escrito que
+"no existe (ni debe existir) un endpoint que cree este rol" — permitir
+crear Super Admins desde la API abriría un vector de escalación de
+privilegios (una cuenta Super Admin comprometida podría mintear más
+Super Admins sin tocar nunca la base de datos directamente). Se
+respetó esa decisión y no se construyó ese endpoint; sí se construyeron
+los dos pendientes reales: editar instituciones y ver su propia
+auditoría cross-tenant.
+
+### Backend
+
+- `PATCH /platform/institutions/{id}` (nuevo) — solo `name`/`type` son
+  editables. `slug` queda explícitamente fuera: es la URL de login ya
+  repartida a Directores/Acudientes de esa institución, cambiarla
+  rompería enlaces guardados; `status` sigue teniendo su propio
+  endpoint dedicado (con su propia acción de auditoría,
+  `institution_status_changed`, distinta de `institution_updated`).
+- `GET /platform/audit-logs` (nuevo) — mismo `AuditLog`/mismo patrón de
+  paginación que `GET /audit-logs` (que un Director solo ve de su
+  propia institución), pero sin el filtro por `institution_id`: tan
+  cross-tenant como `GET /platform/institutions`, con la misma
+  justificación ya documentada en `app/repositories/platform.py`.
+  Devuelve también el nombre de la institución de cada fila (acá se
+  mezclan varias, a diferencia de la vista de un Director).
+- `app.repositories.platform.search_all_audit_logs` (nuevo) — mismo
+  query que `app.repositories.audit.search` sin el `WHERE
+  institution_id`.
+- 5 tests nuevos en `test_platform.py` (editar nombre/tipo, 404 sobre
+  institución inexistente, 403 para un Director, la edición aparece en
+  la auditoría cross-tenant, 403 de esa auditoría para un Director).
+  **257/257 tests de backend pasando**, `ruff`/`black`/`mypy app`
+  limpios (127 archivos, sin archivos nuevos — todo se agregó a
+  módulos ya existentes de la Fase 33).
+
+### Frontend
+
+- `/plataforma` — cada fila de institución gana un botón "Editar" que
+  la convierte en un formulario inline (nombre + tipo, sin tocar el
+  slug, que sigue mostrándose de solo lectura debajo).
+- `/plataforma/auditoria` (nueva) + entrada de nav en `PlataformaShell`
+  — misma tabla que `/admin/auditoria`, pero con una columna
+  "Institución" adicional (ausente en la vista de un Director, que ya
+  sabe cuál es la suya).
+
+### Validado
+
+`frontend/e2e/platform-flow.spec.ts` (nuevo, committeado): registra una
+institución nueva de punta a punta (nunca "happy-face" — editarla
+hubiera dejado el nombre de la institución sembrada en un estado raro
+para el resto de specs y para cualquier demo), la edita como Super
+Admin, y confirma el cambio en `/plataforma/auditoria`. Encontrado
+durante la validación manual: la primera corrida sí tocó "happy-face"
+por error (un spec descartable, nunca committeado) y le dejó un nombre
+de prueba — revertido a mano antes de escribir el spec real.
+**14/14 tests de Playwright pasando** corridos en serie.
+
+### Sigue pendiente después de la Fase 40
+
+Infraestructura de producción (necesita decisión de proveedor/dominio
+del cliente). Mensajería Docente↔Padre/Docente↔Estudiante/
+Director↔Docente (`requerimientos.md` §22, "posteriormente"). Cobertura
+E2E floja en roles/usuarios/auditoría/certificados/materias(admin)/
+configuración. Logo de marca no llega a los PDFs de certificados/
+boletines. `SECURITY.md` desactualizado desde la Fase 30 (no
+documenta Super Admin, Estudiante, notificaciones ni el módulo de
+settings).

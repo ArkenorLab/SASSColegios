@@ -139,6 +139,39 @@ export function updateInstitutionStatus(id: number, status: "ACTIVA" | "SUSPENDI
   });
 }
 
+export function updatePlatformInstitution(
+  id: number,
+  payload: { name: string; type: "GUARDERIA" | "COLEGIO" },
+) {
+  return request<PlatformInstitution>(`/api/v1/platform/institutions/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export type PlatformAuditLogPublic = {
+  id: number;
+  institution_id: number | null;
+  institution_name: string | null;
+  user_id: number | null;
+  user_email: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: number | null;
+  ip_address: string | null;
+  result: "EXITO" | "FALLO";
+  extra: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export function listPlatformAuditLogs(
+  params: { action?: string; resource_type?: string; page?: number; page_size?: number } = {},
+) {
+  return request<{ items: PlatformAuditLogPublic[]; meta: PageMeta }>(
+    `/api/v1/platform/audit-logs${qs(params)}`,
+  );
+}
+
 /**
  * Tres endpoints distintos (acudiente / personal / estudiante) firman el
  * token con un salt distinto — no hay forma de saber cuál es solo mirando

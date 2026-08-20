@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { PlataformaShell } from "@/components/PlataformaShell";
-import { Alert, Badge, Button, PageHeader, Spinner, Table, Td, Th, formatDate } from "@/components/ui";
+import { Alert, Badge, Button, Input, PageHeader, Select, Spinner, Table, Td, Th, formatDate } from "@/components/ui";
 import {
   ApiError,
   listPlatformInstitutions,
   updateInstitutionStatus,
+  updatePlatformInstitution,
   type PlatformInstitution,
 } from "@/lib/api";
 
@@ -14,6 +15,9 @@ export default function PlataformaPage() {
   const [institutions, setInstitutions] = useState<PlatformInstitution[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editType, setEditType] = useState<"GUARDERIA" | "COLEGIO">("COLEGIO");
 
   function reload() {
     listPlatformInstitutions()
@@ -32,6 +36,27 @@ export default function PlataformaPage() {
       reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo actualizar el estado.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  function startEditing(institution: PlatformInstitution) {
+    setError(null);
+    setEditingId(institution.id);
+    setEditName(institution.name);
+    setEditType(institution.type);
+  }
+
+  async function handleSaveEdit(id: number) {
+    setError(null);
+    setUpdatingId(id);
+    try {
+      await updatePlatformInstitution(id, { name: editName, type: editType });
+      setEditingId(null);
+      reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo guardar la edición.");
     } finally {
       setUpdatingId(null);
     }
@@ -67,43 +92,85 @@ export default function PlataformaPage() {
               </tr>
             </thead>
             <tbody>
-              {institutions.map((inst) => (
-                <tr key={inst.id}>
-                  <Td>
-                    <p className="font-medium text-gray-900">{inst.name}</p>
-                    <p className="text-xs text-gray-500">/g/{inst.slug}</p>
-                  </Td>
-                  <Td>{inst.type}</Td>
-                  <Td>
-                    {inst.director_emails.length > 0 ? (
-                      <ul className="text-xs text-gray-600">
-                        {inst.director_emails.map((email) => (
-                          <li key={email}>{email}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-xs text-gray-400">Sin Director activado</span>
-                    )}
-                  </Td>
-                  <Td>
-                    <Badge>{inst.status === "ACTIVA" ? "ACTIVO" : "SUSPENDIDO"}</Badge>
-                  </Td>
-                  <Td>{formatDate(inst.created_at)}</Td>
-                  <Td>
-                    <Button
-                      variant={inst.status === "ACTIVA" ? "danger" : "secondary"}
-                      disabled={updatingId === inst.id}
-                      onClick={() => handleToggleStatus(inst)}
-                    >
-                      {updatingId === inst.id
-                        ? "Guardando..."
-                        : inst.status === "ACTIVA"
-                          ? "Suspender"
-                          : "Reactivar"}
-                    </Button>
-                  </Td>
-                </tr>
-              ))}
+              {institutions.map((inst) => {
+                const isEditing = editingId === inst.id;
+                return (
+                  <tr key={inst.id}>
+                    <Td>
+                      {isEditing ? (
+                        <Input
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="min-w-[10rem]"
+                        />
+                      ) : (
+                        <p className="font-medium text-gray-900">{inst.name}</p>
+                      )}
+                      {/* El slug (URL de login) nunca se edita acá: ya está
+                          repartido a los Directores/Acudientes de esa
+                          institución, cambiarlo rompería enlaces guardados. */}
+                      <p className="text-xs text-gray-500">/g/{inst.slug}</p>
+                    </Td>
+                    <Td>
+                      {isEditing ? (
+                        <Select
+                          value={editType}
+                          onChange={(e) => setEditType(e.target.value as "GUARDERIA" | "COLEGIO")}
+                        >
+                          <option value="COLEGIO">COLEGIO</option>
+                          <option value="GUARDERIA">GUARDERIA</option>
+                        </Select>
+                      ) : (
+                        inst.type
+                      )}
+                    </Td>
+                    <Td>
+                      {inst.director_emails.length > 0 ? (
+                        <ul className="text-xs text-gray-600">
+                          {inst.director_emails.map((email) => (
+                            <li key={email}>{email}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-xs text-gray-400">Sin Director activado</span>
+                      )}
+                    </Td>
+                    <Td>
+                      <Badge>{inst.status === "ACTIVA" ? "ACTIVO" : "SUSPENDIDO"}</Badge>
+                    </Td>
+                    <Td>{formatDate(inst.created_at)}</Td>
+                    <Td>
+                      <div className="flex flex-col items-start gap-2">
+                        {isEditing ? (
+                          <div className="flex gap-2">
+                            <Button disabled={updatingId === inst.id} onClick={() => handleSaveEdit(inst.id)}>
+                              {updatingId === inst.id ? "Guardando..." : "Guardar"}
+                            </Button>
+                            <Button variant="secondary" onClick={() => setEditingId(null)}>
+                              Cancelar
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button variant="secondary" onClick={() => startEditing(inst)}>
+                            Editar
+                          </Button>
+                        )}
+                        <Button
+                          variant={inst.status === "ACTIVA" ? "danger" : "secondary"}
+                          disabled={updatingId === inst.id || isEditing}
+                          onClick={() => handleToggleStatus(inst)}
+                        >
+                          {updatingId === inst.id
+                            ? "Guardando..."
+                            : inst.status === "ACTIVA"
+                              ? "Suspender"
+                              : "Reactivar"}
+                        </Button>
+                      </div>
+                    </Td>
+                  </tr>
+                );
+              })}
             </tbody>
           </Table>
         )}

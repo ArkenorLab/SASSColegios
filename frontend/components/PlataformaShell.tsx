@@ -8,7 +8,10 @@ import { logout } from "@/lib/api";
 import { useCurrentUser } from "@/lib/useCurrentUser";
 import { Spinner } from "@/components/ui";
 
-const NAV_ITEMS = [{ href: "/plataforma", label: "Instituciones" }];
+const NAV_ITEMS = [
+  { href: "/plataforma", label: "Instituciones" },
+  { href: "/plataforma/auditoria", label: "Auditoría" },
+];
 
 /**
  * Shell del Super Admin de plataforma (Fase 33) — mismo patrón que

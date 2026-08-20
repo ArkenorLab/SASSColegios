@@ -121,6 +121,83 @@ async def test_suspending_unknown_institution_returns_404(client: AsyncClient) -
     assert response.status_code == 404
 
 
+async def test_superadmin_updates_institution_name_and_type(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    created = await _signup_second_institution(client, caplog)
+
+    await _as_superadmin(client)
+    list_response = await client.get("/api/v1/platform/institutions")
+    institution_id = next(
+        inst["id"] for inst in list_response.json() if inst["slug"] == created["slug"]
+    )
+
+    update_response = await client.patch(
+        f"/api/v1/platform/institutions/{institution_id}",
+        json={"name": "Colegio Renombrado", "type": "GUARDERIA"},
+    )
+    assert update_response.status_code == 200, update_response.text
+    body = update_response.json()
+    assert body["name"] == "Colegio Renombrado"
+    assert body["type"] == "GUARDERIA"
+    # El slug (URL de login) nunca cambia con esta edición.
+    assert body["slug"] == created["slug"]
+
+
+async def test_updating_unknown_institution_returns_404(client: AsyncClient) -> None:
+    await _as_superadmin(client)
+
+    response = await client.patch(
+        "/api/v1/platform/institutions/999999999",
+        json={"name": "x", "type": "COLEGIO"},
+    )
+
+    assert response.status_code == 404
+
+
+async def test_director_cannot_update_institution(client: AsyncClient) -> None:
+    director = await create_user(password="Pass1234!", role_name="DIRECTOR")
+    await login(client, director, "Pass1234!")
+
+    response = await client.patch(
+        "/api/v1/platform/institutions/1", json={"name": "x", "type": "COLEGIO"}
+    )
+
+    assert response.status_code == 403
+
+
+async def test_platform_audit_log_is_cross_tenant_and_forbidden_to_director(
+    client: AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    created = await _signup_second_institution(client, caplog)
+
+    await _as_superadmin(client)
+    list_response = await client.get("/api/v1/platform/institutions")
+    institution_id = next(
+        inst["id"] for inst in list_response.json() if inst["slug"] == created["slug"]
+    )
+    await client.patch(
+        f"/api/v1/platform/institutions/{institution_id}",
+        json={"name": "Colegio Auditado", "type": "COLEGIO"},
+    )
+
+    log_response = await client.get(
+        "/api/v1/platform/audit-logs",
+        params={"action": "institution_updated", "page_size": 200},
+    )
+    assert log_response.status_code == 200, log_response.text
+    entries = log_response.json()["items"]
+    assert any(
+        e["resource_type"] == "institution" and e["institution_name"] == "Colegio Auditado"
+        for e in entries
+    )
+
+    director = await create_user(password="Pass1234!", role_name="DIRECTOR")
+    await login(client, director, "Pass1234!")
+    forbidden_response = await client.get("/api/v1/platform/audit-logs")
+    assert forbidden_response.status_code == 403
+
+
 async def test_institution_status_change_recorded_in_that_institutions_audit_log(
     client: AsyncClient, caplog: pytest.LogCaptureFixture
 ) -> None:
