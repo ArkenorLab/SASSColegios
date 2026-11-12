@@ -2,13 +2,17 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import (
+    DBSession,
+    RequirePaymentsRead,
+    RequirePaymentsWrite,
+)
 from app.db.models import User
 from app.schemas.financial import (
     CarteraListResponse,
+    CarteraSummary,
     DiscountSurchargeCreate,
     DiscountSurchargeResponse,
-    DiscountSurchargeUpdate,
     PaymentCreate,
     PaymentResponse,
     PaymentUpdate,
@@ -29,8 +33,8 @@ def _get_service(db: DBSession) -> FinancialService:
 @router.post("", response_model=TuitionChargeResponse, status_code=status.HTTP_201_CREATED)
 async def create_charge(
     data: TuitionChargeCreate,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> TuitionChargeResponse:
     service = _get_service(db)
     charge = await service.create_charge(data, current_user.institution_id)
@@ -39,12 +43,12 @@ async def create_charge(
 
 @router.get("", response_model=list[TuitionChargeResponse])
 async def list_charges(
+    current_user: RequirePaymentsRead,
+    db: DBSession,
     student_id: int | None = Query(None),
     status: str | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(require_permission("payments:read")),
-    db: DBSession = Depends(),
 ) -> list[TuitionChargeResponse]:
     service = _get_service(db)
     items, _ = await service.list_charges(
@@ -60,8 +64,8 @@ async def list_charges(
 @router.get("/{charge_id}", response_model=TuitionChargeResponse)
 async def get_charge(
     charge_id: int,
-    current_user: User = Depends(require_permission("payments:read")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsRead,
+    db: DBSession,
 ) -> TuitionChargeResponse:
     service = _get_service(db)
     charge = await service.get_charge(charge_id, current_user.institution_id)
@@ -74,8 +78,8 @@ async def get_charge(
 async def update_charge(
     charge_id: int,
     data: TuitionChargeUpdate,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> TuitionChargeResponse:
     service = _get_service(db)
     charge = await service.update_charge(charge_id, current_user.institution_id, data)
@@ -87,8 +91,8 @@ async def update_charge(
 @router.delete("/{charge_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_charge(
     charge_id: int,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_charge(charge_id, current_user.institution_id)
@@ -101,10 +105,9 @@ async def delete_charge(
 async def create_payment(
     charge_id: int,
     data: PaymentCreate,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> PaymentResponse:
-    # Sobrescribir charge_id con el de la ruta
     data.charge_id = charge_id
     service = _get_service(db)
     payment = await service.create_payment(data, current_user.institution_id, current_user.id)
@@ -113,11 +116,11 @@ async def create_payment(
 
 @router.get("/payments", response_model=list[PaymentResponse])
 async def list_payments(
+    current_user: RequirePaymentsRead,
+    db: DBSession,
     charge_id: int | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(require_permission("payments:read")),
-    db: DBSession = Depends(),
 ) -> list[PaymentResponse]:
     service = _get_service(db)
     items, _ = await service.list_payments(
@@ -132,8 +135,8 @@ async def list_payments(
 @router.get("/payments/{payment_id}", response_model=PaymentResponse)
 async def get_payment(
     payment_id: int,
-    current_user: User = Depends(require_permission("payments:read")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsRead,
+    db: DBSession,
 ) -> PaymentResponse:
     service = _get_service(db)
     payment = await service.get_payment(payment_id, current_user.institution_id)
@@ -146,8 +149,8 @@ async def get_payment(
 async def update_payment(
     payment_id: int,
     data: PaymentUpdate,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> PaymentResponse:
     service = _get_service(db)
     payment = await service.update_payment(payment_id, current_user.institution_id, data)
@@ -159,8 +162,8 @@ async def update_payment(
 @router.delete("/payments/{payment_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_payment(
     payment_id: int,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_payment(payment_id, current_user.institution_id)
@@ -173,8 +176,8 @@ async def delete_payment(
 async def create_adjustment(
     charge_id: int,
     data: DiscountSurchargeCreate,
-    current_user: User = Depends(require_permission("payments:write")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsWrite,
+    db: DBSession,
 ) -> DiscountSurchargeResponse:
     data.charge_id = charge_id
     service = _get_service(db)
@@ -185,8 +188,8 @@ async def create_adjustment(
 @router.get("/{charge_id}/adjustments", response_model=list[DiscountSurchargeResponse])
 async def list_adjustments(
     charge_id: int,
-    current_user: User = Depends(require_permission("payments:read")),
-    db: DBSession = Depends(),
+    current_user: RequirePaymentsRead,
+    db: DBSession,
 ) -> list[DiscountSurchargeResponse]:
     service = _get_service(db)
     adjs = await service.list_adjustments(current_user.institution_id, charge_id=charge_id)
@@ -196,11 +199,11 @@ async def list_adjustments(
 # ── Cartera ──
 @router.get("/cartera", response_model=CarteraListResponse)
 async def get_cartera(
+    current_user: RequirePaymentsRead,
+    db: DBSession,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     morosos_only: bool = Query(False),
-    current_user: User = Depends(require_permission("payments:read")),
-    db: DBSession = Depends(),
 ) -> CarteraListResponse:
     service = _get_service(db)
     items, total = await service.get_cartera(

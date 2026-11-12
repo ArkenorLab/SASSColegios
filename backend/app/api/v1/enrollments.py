@@ -5,7 +5,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import (
+    DBSession,
+    RequireEnrollmentsRead,
+    RequireEnrollmentsWrite,
+)
 from app.db.models import User
 from app.schemas.enrollments import (
     DocumentTypeCreate,
@@ -33,8 +37,8 @@ def _get_service(db: DBSession) -> EnrollmentService:
 )
 async def create_document_type(
     data: DocumentTypeCreate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> DocumentTypeResponse:
     service = _get_service(db)
     dt = await service.create_document_type(data, current_user.institution_id)
@@ -43,8 +47,8 @@ async def create_document_type(
 
 @router.get("/document-types", response_model=list[DocumentTypeResponse])
 async def list_document_types(
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> list[DocumentTypeResponse]:
     service = _get_service(db)
     dts = await service.list_document_types(current_user.institution_id)
@@ -55,8 +59,8 @@ async def list_document_types(
 @router.post("", response_model=EnrollmentResponse, status_code=status.HTTP_201_CREATED)
 async def create_enrollment(
     data: EnrollmentCreate,
-    current_user: User = Depends(require_permission("enrollments:write")),
-    db: DBSession = Depends(),
+    current_user: RequireEnrollmentsWrite,
+    db: DBSession,
 ) -> EnrollmentResponse:
     service = _get_service(db)
     enrollment = await service.create_enrollment(data, current_user.institution_id)
@@ -65,14 +69,14 @@ async def create_enrollment(
 
 @router.get("", response_model=list[EnrollmentResponse])
 async def list_enrollments(
+    current_user: RequireEnrollmentsRead,
+    db: DBSession,
     student_id: Optional[int] = Query(None),
     course_id: Optional[int] = Query(None),
     year_id: Optional[int] = Query(None),
     status: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(require_permission("enrollments:read")),
-    db: DBSession = Depends(),
 ) -> list[EnrollmentResponse]:
     service = _get_service(db)
     items, _ = await service.list_enrollments(
@@ -90,8 +94,8 @@ async def list_enrollments(
 @router.get("/{enrollment_id}", response_model=EnrollmentResponse)
 async def get_enrollment(
     enrollment_id: int,
-    current_user: User = Depends(require_permission("enrollments:read")),
-    db: DBSession = Depends(),
+    current_user: RequireEnrollmentsRead,
+    db: DBSession,
 ) -> EnrollmentResponse:
     service = _get_service(db)
     enrollment = await service.get_enrollment(enrollment_id, current_user.institution_id)
@@ -104,8 +108,8 @@ async def get_enrollment(
 async def update_enrollment(
     enrollment_id: int,
     data: EnrollmentUpdate,
-    current_user: User = Depends(require_permission("enrollments:write")),
-    db: DBSession = Depends(),
+    current_user: RequireEnrollmentsWrite,
+    db: DBSession,
 ) -> EnrollmentResponse:
     service = _get_service(db)
     enrollment = await service.update_enrollment(
@@ -119,8 +123,8 @@ async def update_enrollment(
 @router.delete("/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_enrollment(
     enrollment_id: int,
-    current_user: User = Depends(require_permission("enrollments:write")),
-    db: DBSession = Depends(),
+    current_user: RequireEnrollmentsWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_enrollment(enrollment_id, current_user.institution_id)
@@ -137,8 +141,8 @@ async def delete_enrollment(
 async def upload_enrollment_document(
     enrollment_id: int,
     data: EnrollmentDocumentCreate,
-    current_user: User = Depends(require_permission("enrollments:write")),
-    db: DBSession = Depends(),
+    current_user: RequireEnrollmentsWrite,
+    db: DBSession,
 ) -> EnrollmentDocumentResponse:
     service = _get_service(db)
     doc = await service.upload_enrollment_document(
@@ -153,8 +157,8 @@ async def upload_enrollment_document(
 )
 async def list_enrollment_documents(
     enrollment_id: int,
-    current_user: User = Depends(require_permission("enrollments:read")),
-    db: DBSession = Depends(),
+    current_user: RequireEnrollmentsRead,
+    db: DBSession,
 ) -> list[EnrollmentDocumentResponse]:
     service = _get_service(db)
     docs = await service.list_enrollment_documents(

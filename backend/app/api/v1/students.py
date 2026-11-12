@@ -3,10 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import (
-    AuthServiceDep,
     DBSession,
-    require_permission,
-    require_auth,
+    RequireStudentsRead,
+    RequireStudentsWrite,
 )
 from app.db.models import User
 from app.schemas.students import (
@@ -28,8 +27,8 @@ def _get_student_service(db: DBSession) -> StudentService:
 @router.post("", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
 async def create_student(
     data: StudentCreate,
-    current_user: User = Depends(require_permission("students:write")),
-    db: DBSession = Depends(),
+    current_user: RequireStudentsWrite,
+    db: DBSession,
 ) -> StudentResponse:
     """Crea un nuevo estudiante."""
     service = _get_student_service(db)
@@ -39,9 +38,9 @@ async def create_student(
 
 @router.get("", response_model=StudentListResponse)
 async def list_students(
+    current_user: RequireStudentsRead,
+    db: DBSession,
     params: StudentSearchParams = Depends(),
-    current_user: User = Depends(require_permission("students:read")),
-    db: DBSession = Depends(),
 ) -> StudentListResponse:
     """Lista estudiantes con paginación y filtros de búsqueda."""
     service = _get_student_service(db)
@@ -62,8 +61,8 @@ async def list_students(
 @router.get("/{student_id}", response_model=StudentResponse)
 async def get_student(
     student_id: int,
-    current_user: User = Depends(require_permission("students:read")),
-    db: DBSession = Depends(),
+    current_user: RequireStudentsRead,
+    db: DBSession,
 ) -> StudentResponse:
     """Obtiene un estudiante por ID."""
     service = _get_student_service(db)
@@ -80,8 +79,8 @@ async def get_student(
 async def update_student(
     student_id: int,
     data: StudentUpdate,
-    current_user: User = Depends(require_permission("students:write")),
-    db: DBSession = Depends(),
+    current_user: RequireStudentsWrite,
+    db: DBSession,
 ) -> StudentResponse:
     """Actualiza un estudiante existente."""
     service = _get_student_service(db)
@@ -97,8 +96,8 @@ async def update_student(
 @router.delete("/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_student(
     student_id: int,
-    current_user: User = Depends(require_permission("students:write")),
-    db: DBSession = Depends(),
+    current_user: RequireStudentsWrite,
+    db: DBSession,
 ) -> None:
     """Elimina lógicamente un estudiante (soft delete)."""
     service = _get_student_service(db)

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import DBSession, RequireEventsRead, RequireEventsWrite
 from app.db.models import User
 from app.schemas.phase12 import (
     EventCreate,
@@ -21,8 +21,8 @@ def _get_service(db: DBSession) -> EventService:
 @router.post("", response_model=EventResponse, status_code=status.HTTP_201_CREATED)
 async def create_event(
     data: EventCreate,
-    current_user: User = Depends(require_permission("events:write")),
-    db: DBSession = Depends(),
+    current_user: RequireEventsWrite,
+    db: DBSession,
 ) -> EventResponse:
     service = _get_service(db)
     event = await service.create(data, current_user.institution_id, current_user.id)
@@ -31,9 +31,9 @@ async def create_event(
 
 @router.get("", response_model=list[EventResponse])
 async def list_events(
+    current_user: RequireEventsRead,
+    db: DBSession,
     course_id: int | None = None,
-    current_user: User = Depends(require_permission("events:read")),
-    db: DBSession = Depends(),
 ) -> list[EventResponse]:
     service = _get_service(db)
     events = await service.list(current_user.institution_id, course_id=course_id)
@@ -43,8 +43,8 @@ async def list_events(
 @router.get("/{event_id}", response_model=EventResponse)
 async def get_event(
     event_id: int,
-    current_user: User = Depends(require_permission("events:read")),
-    db: DBSession = Depends(),
+    current_user: RequireEventsRead,
+    db: DBSession,
 ) -> EventResponse:
     service = _get_service(db)
     event = await service.get(event_id, current_user.institution_id)
@@ -57,8 +57,8 @@ async def get_event(
 async def update_event(
     event_id: int,
     data: EventUpdate,
-    current_user: User = Depends(require_permission("events:write")),
-    db: DBSession = Depends(),
+    current_user: RequireEventsWrite,
+    db: DBSession,
 ) -> EventResponse:
     service = _get_service(db)
     event = await service.update(event_id, current_user.institution_id, data)

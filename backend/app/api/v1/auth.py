@@ -4,7 +4,15 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_auth_service, get_redis, get_session_token
+from app.api.dependencies import (
+    AuthServiceDep,
+    DBSession,
+    RedisClient,
+    SessionToken,
+    get_auth_service,
+    get_redis,
+    get_session_token,
+)
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.schemas.auth import (
@@ -27,7 +35,7 @@ settings = get_settings()
 async def login(
     data: LoginRequest,
     response: Response,
-    auth_service=Depends(get_auth_service),
+    auth_service: AuthServiceDep,
 ) -> LoginResponse:
     """Autentica un usuario y establece la cookie de sesión."""
     result = await auth_service.login(data.email, data.password)
@@ -47,8 +55,8 @@ async def login(
 
 @router.post("/logout", response_model=LogoutResponse)
 async def logout(
-    session_token: str | None = Cookie(None),
-    auth_service=Depends(get_auth_service),
+    session_token: SessionToken,
+    auth_service: AuthServiceDep,
 ) -> LogoutResponse:
     """Invalida la sesión actual y borra la cookie."""
     if session_token:
@@ -60,8 +68,8 @@ async def logout(
 
 @router.get("/me", response_model=MeResponse)
 async def me(
-    session_token: str | None = Cookie(None),
-    auth_service=Depends(get_auth_service),
+    session_token: SessionToken,
+    auth_service: AuthServiceDep,
 ) -> MeResponse:
     """Retorna los datos del usuario autenticado."""
     user = await auth_service.get_current_user(session_token)
@@ -85,7 +93,7 @@ async def me(
 @router.post("/activate", response_model=ActivateResponse)
 async def activate(
     data: ActivateRequest,
-    auth_service=Depends(get_auth_service),
+    auth_service: AuthServiceDep,
 ) -> ActivateResponse:
     """Activa una cuenta usando un enlace de activación de un solo uso."""
     await auth_service.activate_account(data.token, data.password)
@@ -95,7 +103,7 @@ async def activate(
 @router.post("/forgot-password", status_code=status.HTTP_204_NO_CONTENT)
 async def forgot_password(
     data: ForgotPasswordRequest,
-    auth_service=Depends(get_auth_service),
+    auth_service: AuthServiceDep,
 ) -> None:
     """Solicita restablecimiento de contraseña (no revela si el email existe)."""
     await auth_service.forgot_password(data.email)
@@ -104,7 +112,7 @@ async def forgot_password(
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
 async def reset_password(
     data: ResetPasswordRequest,
-    auth_service=Depends(get_auth_service),
+    auth_service: AuthServiceDep,
 ) -> None:
     """Restablece la contraseña usando un token de recuperación."""
     await auth_service.reset_password(data.token, data.new_password)
@@ -113,8 +121,8 @@ async def reset_password(
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
     data: ChangePasswordRequest,
-    session_token: str | None = Cookie(None),
-    auth_service=Depends(get_auth_service),
+    session_token: SessionToken,
+    auth_service: AuthServiceDep,
 ) -> None:
     """Cambia la contraseña del usuario autenticado."""
     user = await auth_service.require_auth(session_token)

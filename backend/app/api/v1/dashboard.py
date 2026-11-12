@@ -1,8 +1,8 @@
 """Endpoints de dashboard: indicadores clave para la dirección."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import DBSession, RequireStudentsRead
 from app.db.models import User
 from app.schemas.dashboard import DashboardResponse
 from app.services.dashboard import DashboardService
@@ -16,8 +16,8 @@ def _get_service(db: DBSession) -> DashboardService:
 
 @router.get("", response_model=DashboardResponse)
 async def get_dashboard(
-    current_user: User = Depends(require_permission("students:read")),
-    db: DBSession = Depends(),
+    current_user: RequireStudentsRead,
+    db: DBSession,
 ) -> DashboardResponse:
     """Retorna todos los indicadores del dashboard para la institución del usuario."""
     service = _get_service(db)

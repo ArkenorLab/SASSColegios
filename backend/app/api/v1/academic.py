@@ -2,7 +2,11 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import (
+    DBSession,
+    RequireCoursesRead,
+    RequireCoursesWrite,
+)
 from app.db.models import User
 from app.schemas.academic import (
     AcademicPeriodCreate,
@@ -31,8 +35,8 @@ def _get_service(db: DBSession) -> AcademicService:
 @router.post("/years", response_model=AcademicYearResponse, status_code=status.HTTP_201_CREATED)
 async def create_year(
     data: AcademicYearCreate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> AcademicYearResponse:
     service = _get_service(db)
     year = await service.create_year(data, current_user.institution_id)
@@ -41,8 +45,8 @@ async def create_year(
 
 @router.get("/years", response_model=list[AcademicYearResponse])
 async def list_years(
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> list[AcademicYearResponse]:
     service = _get_service(db)
     years = await service.list_years(current_user.institution_id)
@@ -52,8 +56,8 @@ async def list_years(
 @router.get("/years/{year_id}", response_model=AcademicYearResponse)
 async def get_year(
     year_id: int,
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> AcademicYearResponse:
     service = _get_service(db)
     year = await service.get_year(year_id, current_user.institution_id)
@@ -66,8 +70,8 @@ async def get_year(
 async def update_year(
     year_id: int,
     data: AcademicYearUpdate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> AcademicYearResponse:
     service = _get_service(db)
     year = await service.update_year(year_id, current_user.institution_id, data)
@@ -79,8 +83,8 @@ async def update_year(
 @router.delete("/years/{year_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_year(
     year_id: int,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_year(year_id, current_user.institution_id)
@@ -92,8 +96,8 @@ async def delete_year(
 @router.post("/grades", response_model=GradeResponse, status_code=status.HTTP_201_CREATED)
 async def create_grade(
     data: GradeCreate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> GradeResponse:
     service = _get_service(db)
     grade = await service.create_grade(data, current_user.institution_id)
@@ -102,8 +106,8 @@ async def create_grade(
 
 @router.get("/grades", response_model=list[GradeResponse])
 async def list_grades(
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> list[GradeResponse]:
     service = _get_service(db)
     grades = await service.list_grades(current_user.institution_id)
@@ -113,8 +117,8 @@ async def list_grades(
 @router.get("/grades/{grade_id}", response_model=GradeResponse)
 async def get_grade(
     grade_id: int,
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> GradeResponse:
     service = _get_service(db)
     grade = await service.get_grade(grade_id, current_user.institution_id)
@@ -127,8 +131,8 @@ async def get_grade(
 async def update_grade(
     grade_id: int,
     data: GradeUpdate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> GradeResponse:
     service = _get_service(db)
     grade = await service.update_grade(grade_id, current_user.institution_id, data)
@@ -140,8 +144,8 @@ async def update_grade(
 @router.delete("/grades/{grade_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_grade(
     grade_id: int,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_grade(grade_id, current_user.institution_id)
@@ -153,8 +157,8 @@ async def delete_grade(
 @router.post("/courses", response_model=CourseResponse, status_code=status.HTTP_201_CREATED)
 async def create_course(
     data: CourseCreate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> CourseResponse:
     service = _get_service(db)
     course = await service.create_course(data, current_user.institution_id)
@@ -163,10 +167,10 @@ async def create_course(
 
 @router.get("/courses", response_model=list[CourseResponse])
 async def list_courses(
+    current_user: RequireCoursesRead,
+    db: DBSession,
     grade_id: int | None = None,
     year_id: int | None = None,
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
 ) -> list[CourseResponse]:
     service = _get_service(db)
     courses = await service.list_courses(
@@ -178,8 +182,8 @@ async def list_courses(
 @router.get("/courses/{course_id}", response_model=CourseResponse)
 async def get_course(
     course_id: int,
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> CourseResponse:
     service = _get_service(db)
     course = await service.get_course(course_id, current_user.institution_id)
@@ -192,8 +196,8 @@ async def get_course(
 async def update_course(
     course_id: int,
     data: CourseUpdate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> CourseResponse:
     service = _get_service(db)
     course = await service.update_course(course_id, current_user.institution_id, data)
@@ -205,8 +209,8 @@ async def update_course(
 @router.delete("/courses/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_course(
     course_id: int,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_course(course_id, current_user.institution_id)
@@ -218,8 +222,8 @@ async def delete_course(
 @router.post("/periods", response_model=AcademicPeriodResponse, status_code=status.HTTP_201_CREATED)
 async def create_period(
     data: AcademicPeriodCreate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> AcademicPeriodResponse:
     service = _get_service(db)
     period = await service.create_period(data, current_user.institution_id)
@@ -228,9 +232,9 @@ async def create_period(
 
 @router.get("/periods", response_model=list[AcademicPeriodResponse])
 async def list_periods(
+    current_user: RequireCoursesRead,
+    db: DBSession,
     year_id: int | None = None,
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
 ) -> list[AcademicPeriodResponse]:
     service = _get_service(db)
     periods = await service.list_periods(current_user.institution_id, year_id=year_id)
@@ -240,8 +244,8 @@ async def list_periods(
 @router.get("/periods/{period_id}", response_model=AcademicPeriodResponse)
 async def get_period(
     period_id: int,
-    current_user: User = Depends(require_permission("courses:read")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesRead,
+    db: DBSession,
 ) -> AcademicPeriodResponse:
     service = _get_service(db)
     period = await service.get_period(period_id, current_user.institution_id)
@@ -254,8 +258,8 @@ async def get_period(
 async def update_period(
     period_id: int,
     data: AcademicPeriodUpdate,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> AcademicPeriodResponse:
     service = _get_service(db)
     period = await service.update_period(period_id, current_user.institution_id, data)
@@ -267,8 +271,8 @@ async def update_period(
 @router.delete("/periods/{period_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_period(
     period_id: int,
-    current_user: User = Depends(require_permission("courses:write")),
-    db: DBSession = Depends(),
+    current_user: RequireCoursesWrite,
+    db: DBSession,
 ) -> None:
     service = _get_service(db)
     ok = await service.delete_period(period_id, current_user.institution_id)

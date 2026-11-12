@@ -4,7 +4,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, status, UploadFile
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import (
+    DBSession,
+    RequireReportsRead,
+    RequireReportsWrite,
+)
 from app.db.models import User
 from app.infrastructure.storage import StorageService
 from app.schemas.reports import (
@@ -28,9 +32,9 @@ async def upload_report(
     student_id: int,
     academic_period_id: int,
     file_name: str,
+    current_user: RequireReportsWrite,
+    db: DBSession,
     file: UploadFile = File(...),
-    current_user: User = Depends(require_permission("reports:write")),
-    db: DBSession = Depends(),
 ) -> ReportResponse:
     """Sube un boletín (archivo) para un estudiante."""
     file_data = await file.read()
@@ -52,12 +56,12 @@ async def upload_report(
 
 @router.get("", response_model=ReportListResponse)
 async def list_reports(
+    current_user: RequireReportsRead,
+    db: DBSession,
     student_id: Optional[int] = Query(None),
     period_id: Optional[int] = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    current_user: User = Depends(require_permission("reports:read")),
-    db: DBSession = Depends(),
 ) -> ReportListResponse:
     """Lista boletines con paginación y filtros."""
     service = _get_service(db)
@@ -81,8 +85,8 @@ async def list_reports(
 @router.get("/{report_id}", response_model=ReportResponse)
 async def get_report(
     report_id: int,
-    current_user: User = Depends(require_permission("reports:read")),
-    db: DBSession = Depends(),
+    current_user: RequireReportsRead,
+    db: DBSession,
 ) -> ReportResponse:
     """Obtiene metadatos de un boletín."""
     service = _get_service(db)
@@ -95,8 +99,8 @@ async def get_report(
 @router.get("/{report_id}/download", response_model=SignedUrlResponse)
 async def download_report(
     report_id: int,
-    current_user: User = Depends(require_permission("reports:read")),
-    db: DBSession = Depends(),
+    current_user: RequireReportsRead,
+    db: DBSession,
 ) -> SignedUrlResponse:
     """Obtiene una URL firmada temporal para descargar el boletín."""
     service = _get_service(db)
@@ -108,8 +112,8 @@ async def download_report(
 async def update_report(
     report_id: int,
     data: ReportUpdate,
-    current_user: User = Depends(require_permission("reports:write")),
-    db: DBSession = Depends(),
+    current_user: RequireReportsWrite,
+    db: DBSession,
 ) -> ReportResponse:
     """Actualiza metadatos de un boletín."""
     service = _get_service(db)
@@ -129,8 +133,8 @@ async def update_report(
 @router.delete("/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_report(
     report_id: int,
-    current_user: User = Depends(require_permission("reports:write")),
-    db: DBSession = Depends(),
+    current_user: RequireReportsWrite,
+    db: DBSession,
 ) -> None:
     """Elimina lógicamente un boletín (soft delete)."""
     service = _get_service(db)

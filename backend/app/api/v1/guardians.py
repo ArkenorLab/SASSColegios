@@ -3,11 +3,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.dependencies import (
-    AuthServiceDep,
     DBSession,
-    require_permission,
+    RequireGuardiansRead,
+    RequireGuardiansWrite,
+    RequireUsersWrite,
 )
-from app.db.models import User
+from app.db.models import Role, User
 from app.schemas.guardians import (
     GuardianCreate,
     GuardianListResponse,
@@ -28,8 +29,8 @@ def _get_guardian_service(db: DBSession) -> GuardianService:
 @router.post("", response_model=GuardianResponse, status_code=status.HTTP_201_CREATED)
 async def create_guardian(
     data: GuardianCreate,
-    current_user: User = Depends(require_permission("guardians:write")),
-    db: DBSession = Depends(),
+    current_user: RequireGuardiansWrite,
+    db: DBSession,
 ) -> GuardianResponse:
     """Crea un nuevo padre/acudiente."""
     service = _get_guardian_service(db)
@@ -39,9 +40,9 @@ async def create_guardian(
 
 @router.get("", response_model=GuardianListResponse)
 async def list_guardians(
+    current_user: RequireGuardiansRead,
+    db: DBSession,
     params: GuardianSearchParams = Depends(),
-    current_user: User = Depends(require_permission("guardians:read")),
-    db: DBSession = Depends(),
 ) -> GuardianListResponse:
     """Lista padres/acudientes con paginación y búsqueda."""
     service = _get_guardian_service(db)
@@ -62,8 +63,8 @@ async def list_guardians(
 @router.get("/{guardian_id}", response_model=GuardianResponse)
 async def get_guardian(
     guardian_id: int,
-    current_user: User = Depends(require_permission("guardians:read")),
-    db: DBSession = Depends(),
+    current_user: RequireGuardiansRead,
+    db: DBSession,
 ) -> GuardianResponse:
     """Obtiene un padre/acudiente por ID."""
     service = _get_guardian_service(db)
@@ -80,8 +81,8 @@ async def get_guardian(
 async def update_guardian(
     guardian_id: int,
     data: GuardianUpdate,
-    current_user: User = Depends(require_permission("guardians:write")),
-    db: DBSession = Depends(),
+    current_user: RequireGuardiansWrite,
+    db: DBSession,
 ) -> GuardianResponse:
     """Actualiza un padre/acudiente existente."""
     service = _get_guardian_service(db)
@@ -97,8 +98,8 @@ async def update_guardian(
 @router.delete("/{guardian_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_guardian(
     guardian_id: int,
-    current_user: User = Depends(require_permission("guardians:write")),
-    db: DBSession = Depends(),
+    current_user: RequireGuardiansWrite,
+    db: DBSession,
 ) -> None:
     """Elimina lógicamente un padre/acudiente (soft delete)."""
     service = _get_guardian_service(db)
@@ -114,8 +115,8 @@ async def delete_guardian(
 async def link_student_to_guardian(
     guardian_id: int,
     link: StudentGuardianLink,
-    current_user: User = Depends(require_permission("guardians:write")),
-    db: DBSession = Depends(),
+    current_user: RequireGuardiansWrite,
+    db: DBSession,
 ) -> dict:
     """Vincula un estudiante con un tutor."""
     service = _get_guardian_service(db)
@@ -131,8 +132,8 @@ async def link_student_to_guardian(
 @router.get("/{guardian_id}/students")
 async def get_guardian_students(
     guardian_id: int,
-    current_user: User = Depends(require_permission("guardians:read")),
-    db: DBSession = Depends(),
+    current_user: RequireGuardiansRead,
+    db: DBSession,
 ) -> list[dict]:
     """Obtiene los estudiantes de un tutor."""
     service = _get_guardian_service(db)
@@ -156,15 +157,11 @@ async def create_guardian_user_account(
     guardian_id: int,
     email: str,
     password: str,
-    current_user: User = Depends(require_permission("users:write")),
-    db: DBSession = Depends(),
+    current_user: RequireUsersWrite,
+    db: DBSession,
 ) -> dict:
     """Crea una cuenta de usuario para un tutor."""
     service = _get_guardian_service(db)
-    from app.db.models import Role
-    from sqlalchemy import select
-
-    # Obtener rol de parent
     result = await db.execute(select(Role).where(Role.name == "parent"))
     role = result.scalar_one_or_none()
     if role is None:

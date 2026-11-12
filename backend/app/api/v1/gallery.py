@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.dependencies import DBSession, require_permission
+from app.api.dependencies import DBSession, RequireGalleryRead, RequireGalleryWrite
 from app.db.models import User
 from app.schemas.phase12 import (
     AlbumCreate,
@@ -22,8 +22,8 @@ def _get_service(db: DBSession) -> GalleryService:
 @router.post("", response_model=AlbumResponse, status_code=status.HTTP_201_CREATED)
 async def create_album(
     data: AlbumCreate,
-    current_user: User = Depends(require_permission("gallery:write")),
-    db: DBSession = Depends(),
+    current_user: RequireGalleryWrite,
+    db: DBSession,
 ) -> AlbumResponse:
     service = _get_service(db)
     album = await service.create_album(data, current_user.institution_id, current_user.id)
@@ -32,8 +32,8 @@ async def create_album(
 
 @router.get("", response_model=list[AlbumResponse])
 async def list_albums(
-    current_user: User = Depends(require_permission("gallery:read")),
-    db: DBSession = Depends(),
+    current_user: RequireGalleryRead,
+    db: DBSession,
 ) -> list[AlbumResponse]:
     service = _get_service(db)
     albums = await service.list_albums(current_user.institution_id)
@@ -44,8 +44,8 @@ async def list_albums(
 async def add_media(
     album_id: int,
     data: MediaCreate,
-    current_user: User = Depends(require_permission("gallery:write")),
-    db: DBSession = Depends(),
+    current_user: RequireGalleryWrite,
+    db: DBSession,
 ) -> MediaResponse:
     service = _get_service(db)
     media = await service.add_media(data, album_id, current_user.id)
@@ -55,8 +55,8 @@ async def add_media(
 @router.get("/{album_id}/media", response_model=list[MediaResponse])
 async def list_media(
     album_id: int,
-    current_user: User = Depends(require_permission("gallery:read")),
-    db: DBSession = Depends(),
+    current_user: RequireGalleryRead,
+    db: DBSession,
 ) -> list[MediaResponse]:
     service = _get_service(db)
     media = await service.list_media(album_id)
