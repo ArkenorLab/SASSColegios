@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: black --check .
+      - run: mypy app
+      - run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run type-check
+      - run: npm run build
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build imagen backend (multi-arch, sin publicar)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          target: runner
+          platforms: linux/amd64,linux/arm64
+          push: false
+      - name: Build imagen frontend (multi-arch, sin publicar)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          target: runner
+          platforms: linux/amd64,linux/arm64
+          push: false
+
+  # El despliegue a producción (Fase 16) requiere aprobación manual explícita
+  # y las credenciales del VPS como secrets del repositorio — no se agrega
+  # un job de deploy hasta esa fase (sección 60 del requerimiento).
