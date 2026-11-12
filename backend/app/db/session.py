@@ -4,6 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.config import get_settings
 
+# Import models so they register on Base.metadata.
+from app.db.models import Base  # noqa: F401
+
 settings = get_settings()
 
 engine = create_async_engine(settings.database_url, pool_pre_ping=True)

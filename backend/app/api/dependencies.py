@@ -1,0 +1,108 @@
+"""Dependencias de FastAPI para la API: DB, Redis, sesión y servicios."""
+
+from typing import Annotated, Callable
+
+from fastapi import Cookie, Depends, HTTPException, status
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.config import get_settings
+from app.db.session import AsyncSessionLocal, get_db
+from app.db.models import User
+from app.services.auth import AuthService
+from app.services.session import SessionService
+
+settings = get_settings()
+
+
+async def get_redis() -> Redis:
+    """Crea un cliente Redis a partir de la configuración."""
+    redis = Redis.from_url(settings.redis_url)
+    try:
+        yield redis
+    finally:
+        await redis.aclose()
+
+
+async def get_session_token(session_token: str | None = Cookie(None)) -> str | None:
+    """Extrae el token de sesión de la cookie."""
+    return session_token
+
+
+async def get_auth_service(
+    db: AsyncSession = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+) -> AuthService:
+    """Crea una instancia de AuthService con DB y Redis."""
+    return AuthService(db=db, redis=redis)
+
+
+async def get_session_service(
+    redis: Redis = Depends(get_redis),
+) -> SessionService:
+    """Crea una instancia de SessionService con Redis."""
+    return SessionService(redis=redis)
+
+
+async def get_current_user(
+    session_token: str | None = Cookie(None),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> User | None:
+    """Retorna el usuario autenticado a partir de la cookie de sesión, o None."""
+    return await auth_service.get_current_user(session_token)
+
+
+async def require_auth(
+    current_user: User | None = Depends(get_current_user),
+) -> User:
+    """Retorna el usuario autenticado o lanza 401."""
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No autenticado",
+        )
+    return current_user
+
+
+def require_permission(permission_name: str) -> Callable:
+    """Factory de dependencia: requiere que el usuario tenga un permiso específico."""
+
+    async def dependency(
+        current_user: User = Depends(require_auth),
+        auth_service: AuthService = Depends(get_auth_service),
+    ) -> User:
+        from sqlalchemy.orm import selectinload
+
+        # Recargar usuario con rol y permisos
+        result = await auth_service._db.execute(
+            select(User)
+            .options(
+                selectinload(User.role)
+                .selectinload(User.role.role_permissions)
+                .selectinload("permission")
+            )
+            .where(User.id == current_user.id)
+        )
+        user = result.scalar_one()
+        permission_names = {
+            rp.permission.name for rp in user.role.role_permissions
+        }
+        if permission_name not in permission_names:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permiso requerido: {permission_name}",
+            )
+        return user
+
+    return dependency
+
+
+# Tipos anotados para usar en endpoints
+DBSession = Annotated[AsyncSession, Depends(get_db)]
+RedisClient = Annotated[Redis, Depends(get_redis)]
+SessionToken = Annotated[str | None, Cookie(None)]
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
+CurrentUser = Annotated[User | None, Depends(get_current_user)]
+AuthenticatedUser = Annotated[User, Depends(require_auth)]
