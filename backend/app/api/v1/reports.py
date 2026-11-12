@@ -1,15 +1,13 @@
 """Endpoints de boletines: subir, listar, descargar (URL firmada), reemplazar."""
 
-from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, status, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 
 from app.api.dependencies import (
     DBSession,
     RequireReportsRead,
     RequireReportsWrite,
 )
-from app.db.models import User
 from app.infrastructure.storage import StorageService
 from app.schemas.reports import (
     ReportCreate,
@@ -58,8 +56,8 @@ async def upload_report(
 async def list_reports(
     current_user: RequireReportsRead,
     db: DBSession,
-    student_id: Optional[int] = Query(None),
-    period_id: Optional[int] = Query(None),
+    student_id: int | None = Query(None),
+    period_id: int | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ) -> ReportListResponse:

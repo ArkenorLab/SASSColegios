@@ -1,16 +1,14 @@
 """Endpoints de pagos y cartera: mensualidades, pagos, descuentos/recargos, cartera."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.dependencies import (
     DBSession,
     RequirePaymentsRead,
     RequirePaymentsWrite,
 )
-from app.db.models import User
 from app.schemas.financial import (
     CarteraListResponse,
-    CarteraSummary,
     DiscountSurchargeCreate,
     DiscountSurchargeResponse,
     PaymentCreate,

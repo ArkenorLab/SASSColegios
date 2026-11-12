@@ -1,9 +1,8 @@
 """Endpoints de galería: álbumes y multimedia."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, status
 
 from app.api.dependencies import DBSession, RequireGalleryRead, RequireGalleryWrite
-from app.db.models import User
 from app.schemas.phase12 import (
     AlbumCreate,
     AlbumResponse,

@@ -9,13 +9,26 @@ services:
     volumes:
       - ./backend/app:/app/app
       - ./backend/tests:/app/tests
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini
+      - ./backend/scripts:/app/scripts
     ports:
       - "127.0.0.1:8000:8000"
     environment:
       - APP_ENV=development
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - happyface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
   frontend:
     build:
@@ -26,6 +39,8 @@ services:
       - /app/.next
     ports:
       - "127.0.0.1:3000:3000"
+    networks:
+      - happyface
 
   postgres:
     image: postgres:16-alpine
@@ -39,10 +54,35 @@ services:
       - "127.0.0.1:5432:5432"
     networks:
       - happyface
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U happyface -d happyface"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    networks:
+      - happyface
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   nginx:
     ports:
       - "127.0.0.1:80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+
+networks:
+  happyface:
+    driver: bridge
 
 volumes:
   happyface_postgres_dev:

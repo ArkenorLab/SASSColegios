@@ -8,7 +8,7 @@ from app.api.dependencies import (
     RequireGuardiansWrite,
     RequireUsersWrite,
 )
-from app.db.models import Role, User
+from app.db.models import Role
 from app.schemas.guardians import (
     GuardianCreate,
     GuardianListResponse,

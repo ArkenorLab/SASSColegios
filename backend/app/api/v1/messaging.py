@@ -1,9 +1,8 @@
 """Endpoints de mensajería: conversaciones y mensajes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, status
 
 from app.api.dependencies import DBSession, RequireMessagesRead, RequireMessagesWrite
-from app.db.models import User
 from app.schemas.phase12 import (
     ConversationCreate,
     ConversationResponse,

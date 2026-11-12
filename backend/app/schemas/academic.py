@@ -1,6 +1,5 @@
 """Esquemas Pydantic para estructura académica (DTOs de entrada/salida)."""
 
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,8 +15,8 @@ class AcademicYearCreate(AcademicYearBase):
 
 
 class AcademicYearUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=1, max_length=20)
-    is_active: Optional[bool] = None
+    name: str | None = Field(default=None, min_length=1, max_length=20)
+    is_active: bool | None = None
 
 
 class AcademicYearResponse(AcademicYearBase):
@@ -27,7 +26,7 @@ class AcademicYearResponse(AcademicYearBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── Grade ──
@@ -42,9 +41,9 @@ class GradeCreate(GradeBase):
 
 
 class GradeUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
-    order: Optional[int] = None
-    is_active: Optional[bool] = None
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    order: int | None = None
+    is_active: bool | None = None
 
 
 class GradeResponse(GradeBase):
@@ -54,7 +53,7 @@ class GradeResponse(GradeBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── Course ──
@@ -71,11 +70,11 @@ class CourseCreate(CourseBase):
 
 
 class CourseUpdate(BaseModel):
-    grade_id: Optional[int] = None
-    academic_year_id: Optional[int] = None
-    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
-    capacity: Optional[int] = None
-    is_active: Optional[bool] = None
+    grade_id: int | None = None
+    academic_year_id: int | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    capacity: int | None = None
+    is_active: bool | None = None
 
 
 class CourseResponse(CourseBase):
@@ -85,7 +84,7 @@ class CourseResponse(CourseBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── AcademicPeriod ──
@@ -103,12 +102,12 @@ class AcademicPeriodCreate(AcademicPeriodBase):
 
 
 class AcademicPeriodUpdate(BaseModel):
-    academic_year_id: Optional[int] = None
-    name: Optional[str] = Field(default=None, min_length=1, max_length=60)
-    order: Optional[int] = None
-    start_date: Optional[str] = Field(default=None, max_length=20)
-    end_date: Optional[str] = Field(default=None, max_length=20)
-    is_active: Optional[bool] = None
+    academic_year_id: int | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    order: int | None = None
+    start_date: str | None = Field(default=None, max_length=20)
+    end_date: str | None = Field(default=None, max_length=20)
+    is_active: bool | None = None
 
 
 class AcademicPeriodResponse(AcademicPeriodBase):
@@ -118,4 +117,4 @@ class AcademicPeriodResponse(AcademicPeriodBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None

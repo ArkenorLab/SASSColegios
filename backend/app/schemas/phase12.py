@@ -1,7 +1,6 @@
 """Esquemas Pydantic para eventos, mensajería y galería (DTOs de entrada/salida)."""
 
-from datetime import date, datetime
-from typing import Optional
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,7 +10,7 @@ class EventBase(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=1000)
     event_date: date
-    event_time: Optional[str] = Field(default=None, max_length=10)
+    event_time: str | None = Field(default=None, max_length=10)
     location: str = Field(default="", max_length=200)
     visibility: str = Field(default="parents", max_length=20)  # public | parents | courses
     status: str = Field(default="activo", max_length=30)
@@ -22,13 +21,13 @@ class EventCreate(EventBase):
 
 
 class EventUpdate(BaseModel):
-    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    description: Optional[str] = Field(default=None, max_length=1000)
-    event_date: Optional[date] = None
-    event_time: Optional[str] = Field(default=None, max_length=10)
-    location: Optional[str] = Field(default=None, max_length=200)
-    visibility: Optional[str] = Field(default=None, max_length=20)
-    status: Optional[str] = Field(default=None, max_length=30)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    event_date: date | None = None
+    event_time: str | None = Field(default=None, max_length=10)
+    location: str | None = Field(default=None, max_length=200)
+    visibility: str | None = Field(default=None, max_length=20)
+    status: str | None = Field(default=None, max_length=30)
 
 
 class EventResponse(EventBase):
@@ -60,7 +59,7 @@ class ConversationResponse(ConversationBase):
 
 class MessageBase(BaseModel):
     content: str = Field(min_length=1)
-    attachment_url: Optional[str] = Field(default=None, max_length=500)
+    attachment_url: str | None = Field(default=None, max_length=500)
 
 
 class MessageCreate(MessageBase):

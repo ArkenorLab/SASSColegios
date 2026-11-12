@@ -1,16 +1,13 @@
 """Endpoints de matrículas y documentos de matrícula."""
 
-from datetime import date
-from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.dependencies import (
     DBSession,
     RequireEnrollmentsRead,
     RequireEnrollmentsWrite,
 )
-from app.db.models import User
 from app.schemas.enrollments import (
     DocumentTypeCreate,
     DocumentTypeResponse,
@@ -71,10 +68,10 @@ async def create_enrollment(
 async def list_enrollments(
     current_user: RequireEnrollmentsRead,
     db: DBSession,
-    student_id: Optional[int] = Query(None),
-    course_id: Optional[int] = Query(None),
-    year_id: Optional[int] = Query(None),
-    status: Optional[str] = Query(None),
+    student_id: int | None = Query(None),
+    course_id: int | None = Query(None),
+    year_id: int | None = Query(None),
+    status: str | None = Query(None),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ) -> list[EnrollmentResponse]:

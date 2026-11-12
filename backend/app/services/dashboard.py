@@ -1,12 +1,11 @@
 """Servicio de dashboard: agrega indicadores clave para la dirección."""
 
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
-    AcademicPeriod,
     Course,
     Enrollment,
     Grade,

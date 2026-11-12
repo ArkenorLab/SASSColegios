@@ -1,8 +1,8 @@
 """Servicio de estructura académica: años, grados, cursos, períodos."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AcademicPeriod, AcademicYear, Course, Grade
@@ -70,7 +70,7 @@ class AcademicService:
         year = await self.get_year(year_id, institution_id)
         if year is None:
             return False
-        year.deleted_at = datetime.now(timezone.utc)
+        year.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 
@@ -120,7 +120,7 @@ class AcademicService:
         grade = await self.get_grade(grade_id, institution_id)
         if grade is None:
             return False
-        grade.deleted_at = datetime.now(timezone.utc)
+        grade.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 
@@ -175,7 +175,7 @@ class AcademicService:
         course = await self.get_course(course_id, institution_id)
         if course is None:
             return False
-        course.deleted_at = datetime.now(timezone.utc)
+        course.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 
@@ -234,6 +234,6 @@ class AcademicService:
         period = await self.get_period(period_id, institution_id)
         if period is None:
             return False
-        period.deleted_at = datetime.now(timezone.utc)
+        period.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True

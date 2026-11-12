@@ -7,7 +7,6 @@ from app.api.dependencies import (
     RequireStudentsRead,
     RequireStudentsWrite,
 )
-from app.db.models import User
 from app.schemas.students import (
     StudentCreate,
     StudentListResponse,

@@ -1,6 +1,5 @@
 """Esquemas Pydantic para padres/acudientes (DTOs de entrada/salida)."""
 
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -11,7 +10,7 @@ class GuardianBase(BaseModel):
     document_type: str = Field(default="", max_length=20)
     document_number: str = Field(default="", max_length=40)
     phone: str = Field(default="", max_length=30)
-    email: Optional[EmailStr] = None
+    email: EmailStr | None = None
     is_financial_responsible: bool = Field(default=False)
 
 
@@ -20,13 +19,13 @@ class GuardianCreate(GuardianBase):
 
 
 class GuardianUpdate(BaseModel):
-    first_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    last_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    document_type: Optional[str] = Field(default=None, max_length=20)
-    document_number: Optional[str] = Field(default=None, max_length=40)
-    phone: Optional[str] = Field(default=None, max_length=30)
-    email: Optional[EmailStr] = None
-    is_financial_responsible: Optional[bool] = None
+    first_name: str | None = Field(default=None, min_length=1, max_length=120)
+    last_name: str | None = Field(default=None, min_length=1, max_length=120)
+    document_type: str | None = Field(default=None, max_length=20)
+    document_number: str | None = Field(default=None, max_length=40)
+    phone: str | None = Field(default=None, max_length=30)
+    email: EmailStr | None = None
+    is_financial_responsible: bool | None = None
 
 
 class GuardianResponse(GuardianBase):
@@ -37,7 +36,7 @@ class GuardianResponse(GuardianBase):
     user_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 class GuardianListResponse(BaseModel):
@@ -49,7 +48,7 @@ class GuardianListResponse(BaseModel):
 
 
 class GuardianSearchParams(BaseModel):
-    q: Optional[str] = None  # búsqueda por nombre, apellido, documento, email
+    q: str | None = None  # búsqueda por nombre, apellido, documento, email
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100)
 

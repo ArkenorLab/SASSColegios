@@ -1,8 +1,6 @@
 """Servicios de eventos, mensajería y galería (Fase 12)."""
 
-from datetime import datetime, timezone
 
-from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +8,6 @@ from app.db.models import (
     Album,
     Conversation,
     ConversationParticipant,
-    Course,
     Event,
     Media,
     Message,

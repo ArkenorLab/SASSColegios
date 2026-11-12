@@ -1,6 +1,11 @@
 """Tests unitarios de utilidades de seguridad."""
 
-from app.core.security import hash_password, verify_password, generate_session_token, generate_activation_token
+from app.core.security import (
+    generate_activation_token,
+    generate_session_token,
+    hash_password,
+    verify_password,
+)
 
 
 def test_hash_and_verify_password() -> None:

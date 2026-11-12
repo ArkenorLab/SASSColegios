@@ -2,13 +2,14 @@
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from alembic import context
+from app.core.config import get_settings
+
 # Import models so they register on Base.metadata for autogenerate.
 from app.db.models import Base  # noqa: F401
-from app.core.config import get_settings
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

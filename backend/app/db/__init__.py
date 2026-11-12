@@ -5,6 +5,7 @@ from app.db.models import (  # noqa: F401
     AcademicYear,
     Album,
     AuditLog,
+    Base,
     Conversation,
     ConversationParticipant,
     Course,
@@ -13,6 +14,7 @@ from app.db.models import (  # noqa: F401
     Enrollment,
     EnrollmentDocument,
     Grade,
+    Guardian,
     Institution,
     Media,
     Message,
@@ -24,11 +26,9 @@ from app.db.models import (  # noqa: F401
     Setting,
     Student,
     StudentGuardian,
-    Guardian,
     TuitionCharge,
     User,
 )
-from app.db.models import Base
 
 __all__ = [
     "Base",

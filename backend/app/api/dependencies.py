@@ -1,6 +1,7 @@
 """Dependencias de FastAPI para la API: DB, Redis, sesión y servicios."""
 
-from typing import Annotated, Callable
+from collections.abc import Callable
+from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, status
 from redis.asyncio import Redis
@@ -8,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
-from app.db.session import AsyncSessionLocal, get_db
 from app.db.models import User
+from app.db.session import get_db
 from app.services.auth import AuthService
 from app.services.session import SessionService
 
@@ -72,7 +73,6 @@ def require_permission(permission_name: str) -> Callable:
         current_user: User = Depends(require_auth),
         auth_service: AuthService = Depends(get_auth_service),
     ) -> User:
-        from sqlalchemy.orm import selectinload
 
         # Recargar usuario con rol y permisos
         result = await auth_service._db.execute(

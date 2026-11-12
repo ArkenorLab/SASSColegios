@@ -1,9 +1,8 @@
 """Endpoints de dashboard: indicadores clave para la dirección."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter
 
 from app.api.dependencies import DBSession, RequireStudentsRead
-from app.db.models import User
 from app.schemas.dashboard import DashboardResponse
 from app.services.dashboard import DashboardService
 

@@ -1,6 +1,6 @@
 """Servicio de autenticación: login, logout, activación, recuperación de contraseña."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -65,7 +65,7 @@ class AuthService:
         )
 
         # Actualizar last_login
-        user.last_login = datetime.now(timezone.utc)
+        user.last_login = datetime.now(UTC)
         await self._db.commit()
 
         return {
@@ -154,7 +154,7 @@ class AuthService:
             )
 
         user.password_hash = hash_password(password)
-        user.activated_at = datetime.now(timezone.utc)
+        user.activated_at = datetime.now(UTC)
         user.must_change_password = False
         await self._db.commit()
 

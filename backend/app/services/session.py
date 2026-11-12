@@ -6,7 +6,6 @@ guarda en el navegador, lo que permite revocación instantánea (logout, cambio
 de contraseña, bloqueo de cuenta).
 """
 
-from typing import Any
 
 from redis.asyncio import Redis
 

@@ -1,7 +1,6 @@
 """Servicio de boletines (reports): subir, listar, reemplazar, descargar con URL firmada."""
 
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -9,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Report, Student
 from app.infrastructure.storage import StorageService
-from app.schemas.reports import ReportCreate, ReportUpdate
+from app.schemas.reports import ReportCreate
 
 
 class ReportService:
@@ -77,7 +76,7 @@ class ReportService:
             )
         )
         for prev in prev_result.scalars().all():
-            prev.deleted_at = datetime.now(timezone.utc)
+            prev.deleted_at = datetime.now(UTC)
             prev.replaced_by = None  # se establecerá tras crear la nueva
 
         report = Report(
@@ -115,8 +114,8 @@ class ReportService:
     async def list_reports(
         self,
         institution_id: int,
-        student_id: Optional[int] = None,
-        period_id: Optional[int] = None,
+        student_id: int | None = None,
+        period_id: int | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Report], int]:
@@ -168,6 +167,6 @@ class ReportService:
         report = await self.get_by_id(report_id, institution_id)
         if report is None:
             return False
-        report.deleted_at = datetime.now(timezone.utc)
+        report.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True

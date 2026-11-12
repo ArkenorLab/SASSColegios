@@ -1,7 +1,6 @@
 """Esquemas Pydantic para pagos y cartera (DTOs de entrada/salida)."""
 
 from datetime import date
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,13 +21,13 @@ class TuitionChargeCreate(TuitionChargeBase):
 
 
 class TuitionChargeUpdate(BaseModel):
-    student_id: Optional[int] = None
-    concept: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    amount: Optional[float] = Field(default=None, gt=0)
-    generated_date: Optional[date] = None
-    due_date: Optional[date] = None
-    status: Optional[str] = Field(default=None, max_length=30)
-    notes: Optional[str] = None
+    student_id: int | None = None
+    concept: str | None = Field(default=None, min_length=1, max_length=200)
+    amount: float | None = Field(default=None, gt=0)
+    generated_date: date | None = None
+    due_date: date | None = None
+    status: str | None = Field(default=None, max_length=30)
+    notes: str | None = None
 
 
 class TuitionChargeResponse(TuitionChargeBase):
@@ -38,7 +37,7 @@ class TuitionChargeResponse(TuitionChargeBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── Payment ──
@@ -57,13 +56,13 @@ class PaymentCreate(PaymentBase):
 
 
 class PaymentUpdate(BaseModel):
-    charge_id: Optional[int] = None
-    amount: Optional[float] = Field(default=None, gt=0)
-    payment_date: Optional[date] = None
-    method: Optional[str] = Field(default=None, max_length=30)
-    reference: Optional[str] = Field(default=None, max_length=80)
-    receipt_url: Optional[str] = Field(default=None, max_length=500)
-    notes: Optional[str] = None
+    charge_id: int | None = None
+    amount: float | None = Field(default=None, gt=0)
+    payment_date: date | None = None
+    method: str | None = Field(default=None, max_length=30)
+    reference: str | None = Field(default=None, max_length=80)
+    receipt_url: str | None = Field(default=None, max_length=500)
+    notes: str | None = None
 
 
 class PaymentResponse(PaymentBase):
@@ -74,7 +73,7 @@ class PaymentResponse(PaymentBase):
     recorded_by: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── DiscountSurcharge ──
@@ -90,10 +89,10 @@ class DiscountSurchargeCreate(DiscountSurchargeBase):
 
 
 class DiscountSurchargeUpdate(BaseModel):
-    charge_id: Optional[int] = None
-    type: Optional[str] = Field(default=None, min_length=1, max_length=20)
-    reason: Optional[str] = Field(default=None, min_length=1, max_length=200)
-    amount: Optional[float] = Field(default=None, gt=0)
+    charge_id: int | None = None
+    type: str | None = Field(default=None, min_length=1, max_length=20)
+    reason: str | None = Field(default=None, min_length=1, max_length=200)
+    amount: float | None = Field(default=None, gt=0)
 
 
 class DiscountSurchargeResponse(DiscountSurchargeBase):

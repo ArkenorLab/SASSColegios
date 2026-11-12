@@ -8,8 +8,7 @@ temporales.
 """
 
 import hashlib
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 from app.core.config import get_settings
 
@@ -30,7 +29,7 @@ class StorageService:
 
     def _object_name(self, prefix: str, filename: str) -> str:
         """Genera un nombre de objeto determinista y seguro."""
-        ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+        ts = datetime.now(UTC).strftime("%Y%m%d%H%M%S%f")
         h = hashlib.sha256(f"{prefix}-{ts}-{filename}".encode()).hexdigest()[:16]
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)
         return f"{prefix}/{ts}_{h}_{safe}"

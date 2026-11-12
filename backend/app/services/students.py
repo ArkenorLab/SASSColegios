@@ -1,5 +1,7 @@
 """Servicio de estudiantes: CRUD, soft delete, búsqueda con paginación."""
 
+from datetime import UTC
+
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -118,7 +120,7 @@ class StudentService:
         if student is None:
             return False
 
-        from datetime import datetime, timezone
-        student.deleted_at = datetime.now(timezone.utc)
+        from datetime import datetime
+        student.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True

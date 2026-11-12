@@ -1,8 +1,8 @@
 """Servicio de pagos y cartera: mensualidades, pagos, descuentos/recargos."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -14,7 +14,6 @@ from app.db.models import (
 )
 from app.schemas.financial import (
     DiscountSurchargeCreate,
-    DiscountSurchargeUpdate,
     PaymentCreate,
     PaymentUpdate,
     TuitionChargeCreate,
@@ -106,7 +105,7 @@ class FinancialService:
         charge = await self.get_charge(charge_id, institution_id)
         if charge is None:
             return False
-        charge.deleted_at = datetime.now(timezone.utc)
+        charge.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 
@@ -201,7 +200,7 @@ class FinancialService:
         payment = await self.get_payment(payment_id, institution_id)
         if payment is None:
             return False
-        payment.deleted_at = datetime.now(timezone.utc)
+        payment.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 

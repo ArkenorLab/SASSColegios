@@ -12,16 +12,45 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: happyface
+          POSTGRES_PASSWORD: changeme
+          POSTGRES_DB: happyface
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+        env:
+          DATABASE_URL: postgresql+asyncpg://happyface:changeme@localhost:5432/happyface
+          REDIS_URL: redis://localhost:6379/0
       - run: ruff check .
       - run: black --check .
       - run: mypy app
       - run: pytest
+        env:
+          DATABASE_URL: postgresql+asyncpg://happyface:changeme@localhost:5432/happyface
+          REDIS_URL: redis://localhost:6379/0
 
   frontend:
     runs-on: ubuntu-latest
@@ -34,7 +63,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run type-check
@@ -47,20 +76,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Build imagen backend (multi-arch, sin publicar)
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build e publicar imagen backend (multi-arch)
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           target: runner
           platforms: linux/amd64,linux/arm64
-          push: false
-      - name: Build imagen frontend (multi-arch, sin publicar)
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/happyface-backend:${{ github.sha }}
+      - name: Build e publicar imagen frontend (multi-arch)
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
           target: runner
           platforms: linux/amd64,linux/arm64
-          push: false
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/happyface-frontend:${{ github.sha }}
 
   # El despliegue a producción (Fase 16) requiere aprobación manual explícita
   # y las credenciales del VPS como secrets del repositorio — no se agrega

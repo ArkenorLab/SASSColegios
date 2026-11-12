@@ -1,7 +1,6 @@
 """Esquemas Pydantic para matrículas y documentos (DTOs de entrada/salida)."""
 
 from datetime import date
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,8 +16,8 @@ class DocumentTypeCreate(DocumentTypeBase):
 
 
 class DocumentTypeUpdate(BaseModel):
-    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    is_required: Optional[bool] = None
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    is_required: bool | None = None
 
 
 class DocumentTypeResponse(DocumentTypeBase):
@@ -28,7 +27,7 @@ class DocumentTypeResponse(DocumentTypeBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── Enrollment ──
@@ -48,14 +47,14 @@ class EnrollmentCreate(EnrollmentBase):
 
 
 class EnrollmentUpdate(BaseModel):
-    student_id: Optional[int] = None
-    course_id: Optional[int] = None
-    academic_year_id: Optional[int] = None
-    enrollment_date: Optional[date] = None
-    status: Optional[str] = Field(default=None, max_length=30)
-    contract_info: Optional[str] = None
-    financial_status: Optional[str] = Field(default=None, max_length=30)
-    withdrawal_reason: Optional[str] = None
+    student_id: int | None = None
+    course_id: int | None = None
+    academic_year_id: int | None = None
+    enrollment_date: date | None = None
+    status: str | None = Field(default=None, max_length=30)
+    contract_info: str | None = None
+    financial_status: str | None = Field(default=None, max_length=30)
+    withdrawal_reason: str | None = None
 
 
 class EnrollmentResponse(EnrollmentBase):
@@ -65,7 +64,7 @@ class EnrollmentResponse(EnrollmentBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 # ── EnrollmentDocument ──

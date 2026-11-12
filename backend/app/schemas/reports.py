@@ -1,6 +1,5 @@
 """Esquemas Pydantic para boletines y storage (DTOs de entrada/salida)."""
 
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -17,10 +16,10 @@ class ReportCreate(ReportBase):
 
 
 class ReportUpdate(BaseModel):
-    student_id: Optional[int] = None
-    academic_period_id: Optional[int] = None
-    file_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
-    version: Optional[int] = Field(default=None, ge=1)
+    student_id: int | None = None
+    academic_period_id: int | None = None
+    file_name: str | None = Field(default=None, min_length=1, max_length=255)
+    version: int | None = Field(default=None, ge=1)
 
 
 class ReportResponse(ReportBase):
@@ -30,10 +29,10 @@ class ReportResponse(ReportBase):
     institution_id: int
     file_url: str
     uploaded_by: int
-    replaced_by: Optional[int] = None
+    replaced_by: int | None = None
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 class ReportListResponse(BaseModel):

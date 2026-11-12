@@ -6,24 +6,21 @@ Usage:
 """
 
 import asyncio
-import secrets
-from datetime import date, datetime
 
 from passlib.context import CryptContext
 
-from app.db.session import AsyncSessionLocal, engine
 from app.db.models import (
-    Base,
-    Institution,
-    Role,
-    Permission,
-    RolePermission,
-    User,
-    AcademicYear,
-    Grade,
-    Course,
     AcademicPeriod,
+    AcademicYear,
+    Base,
+    Course,
+    Grade,
+    Institution,
+    Permission,
+    Role,
+    RolePermission,
 )
+from app.db.session import AsyncSessionLocal, engine
 
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 

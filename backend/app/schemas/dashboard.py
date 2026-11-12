@@ -1,14 +1,13 @@
 """Esquemas Pydantic para dashboard (DTOs de salida)."""
 
-from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
 class DashboardIndicator(BaseModel):
     name: str
     value: int | float
-    trend: Optional[str] = None  # "up" | "down" | "stable"
+    trend: str | None = None  # "up" | "down" | "stable"
 
 
 class StudentsByGrade(BaseModel):

@@ -1,7 +1,6 @@
 """Esquemas Pydantic para estudiantes (DTOs de entrada/salida)."""
 
 from datetime import date
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,21 +28,21 @@ class StudentCreate(StudentBase):
 
 
 class StudentUpdate(BaseModel):
-    first_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    last_name: Optional[str] = Field(default=None, min_length=1, max_length=120)
-    document_type: Optional[str] = Field(default=None, min_length=1, max_length=20)
-    document_number: Optional[str] = Field(default=None, min_length=1, max_length=40)
-    birth_date: Optional[date] = None
-    gender: Optional[str] = Field(default=None, max_length=20)
-    photo_url: Optional[str] = Field(default=None, max_length=500)
-    address: Optional[str] = None
-    city: Optional[str] = Field(default=None, max_length=120)
-    medical_info: Optional[str] = None
-    allergies: Optional[str] = None
-    eps: Optional[str] = Field(default=None, max_length=120)
-    emergency_contact: Optional[str] = None
-    extra_info: Optional[str] = None
-    status: Optional[str] = Field(default=None, max_length=20)
+    first_name: str | None = Field(default=None, min_length=1, max_length=120)
+    last_name: str | None = Field(default=None, min_length=1, max_length=120)
+    document_type: str | None = Field(default=None, min_length=1, max_length=20)
+    document_number: str | None = Field(default=None, min_length=1, max_length=40)
+    birth_date: date | None = None
+    gender: str | None = Field(default=None, max_length=20)
+    photo_url: str | None = Field(default=None, max_length=500)
+    address: str | None = None
+    city: str | None = Field(default=None, max_length=120)
+    medical_info: str | None = None
+    allergies: str | None = None
+    eps: str | None = Field(default=None, max_length=120)
+    emergency_contact: str | None = None
+    extra_info: str | None = None
+    status: str | None = Field(default=None, max_length=20)
 
 
 class StudentResponse(StudentBase):
@@ -53,7 +52,7 @@ class StudentResponse(StudentBase):
     institution_id: int
     created_at: str
     updated_at: str
-    deleted_at: Optional[str] = None
+    deleted_at: str | None = None
 
 
 class StudentListResponse(BaseModel):
@@ -65,9 +64,9 @@ class StudentListResponse(BaseModel):
 
 
 class StudentSearchParams(BaseModel):
-    q: Optional[str] = None  # búsqueda por nombre, apellido, documento
-    grade: Optional[str] = None
-    course: Optional[str] = None
-    status: Optional[str] = None
+    q: str | None = None  # búsqueda por nombre, apellido, documento
+    grade: str | None = None
+    course: str | None = None
+    status: str | None = None
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=100)

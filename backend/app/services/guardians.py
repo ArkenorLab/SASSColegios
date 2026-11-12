@@ -1,6 +1,6 @@
 """Servicio de padres/acudientes: CRUD, vinculación con estudiantes, cuentas."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -116,7 +116,7 @@ class GuardianService:
         if guardian is None:
             return False
 
-        guardian.deleted_at = datetime.now(timezone.utc)
+        guardian.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 
@@ -274,9 +274,10 @@ class GuardianService:
         await self._db.commit()
 
         # Generar token de activación y almacenarlo en Redis
-        from app.services.session import SessionService
         from redis.asyncio import Redis
+
         from app.core.config import get_settings
+        from app.services.session import SessionService
 
         settings = get_settings()
         redis = Redis.from_url(settings.redis_url)

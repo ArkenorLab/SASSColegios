@@ -1,8 +1,8 @@
 """Servicio de matrículas y documentos de matrícula."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -12,7 +12,6 @@ from app.db.models import (
 )
 from app.schemas.enrollments import (
     DocumentTypeCreate,
-    DocumentTypeUpdate,
     EnrollmentCreate,
     EnrollmentDocumentCreate,
     EnrollmentUpdate,
@@ -139,7 +138,7 @@ class EnrollmentService:
         enrollment = await self.get_enrollment(enrollment_id, institution_id)
         if enrollment is None:
             return False
-        enrollment.deleted_at = datetime.now(timezone.utc)
+        enrollment.deleted_at = datetime.now(UTC)
         await self._db.commit()
         return True
 

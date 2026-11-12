@@ -1,20 +1,12 @@
 """Endpoints de autenticación: login, logout, me, activate, forgot-password, reset-password, change-password."""
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
-from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, HTTPException, Response, status
 
 from app.api.dependencies import (
     AuthServiceDep,
-    DBSession,
-    RedisClient,
     SessionToken,
-    get_auth_service,
-    get_redis,
-    get_session_token,
 )
 from app.core.config import get_settings
-from app.db.session import get_db
 from app.schemas.auth import (
     ActivateRequest,
     ActivateResponse,

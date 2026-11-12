@@ -1,13 +1,12 @@
 """Endpoints de estructura académica: años, grados, cursos, períodos."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
 from app.api.dependencies import (
     DBSession,
     RequireCoursesRead,
     RequireCoursesWrite,
 )
-from app.db.models import User
 from app.schemas.academic import (
     AcademicPeriodCreate,
     AcademicPeriodResponse,

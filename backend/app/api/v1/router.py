@@ -3,8 +3,8 @@ from fastapi import APIRouter
 from app.api.v1.academic import router as academic_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.dashboard import router as dashboard_router
-from app.api.v1.events import router as events_router
 from app.api.v1.enrollments import router as enrollments_router
+from app.api.v1.events import router as events_router
 from app.api.v1.financial import router as financial_router
 from app.api.v1.gallery import router as gallery_router
 from app.api.v1.guardians import router as guardians_router

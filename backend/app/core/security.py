@@ -1,7 +1,7 @@
 """Utilidades de seguridad: hash de contraseñas, tokens seguros y verificación."""
 
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from passlib.context import CryptContext
 
@@ -30,9 +30,9 @@ def generate_activation_token() -> str:
 
 def utc_now() -> datetime:
     """Retorna la hora actual en UTC con timezone."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def utc_future(minutes: int = 30) -> datetime:
     """Retorna una hora futura en UTC."""
-    return datetime.now(timezone.utc) + timedelta(minutes=minutes)
+    return datetime.now(UTC) + timedelta(minutes=minutes)

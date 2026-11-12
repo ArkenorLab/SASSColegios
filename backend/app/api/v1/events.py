@@ -1,9 +1,8 @@
 """Endpoints de eventos y calendario."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
 from app.api.dependencies import DBSession, RequireEventsRead, RequireEventsWrite
-from app.db.models import User
 from app.schemas.phase12 import (
     EventCreate,
     EventResponse,
