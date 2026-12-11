@@ -1,6 +1,7 @@
 """Endpoints de padres/acudientes: CRUD, vinculación con estudiantes, cuentas."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 
 from app.api.dependencies import (
     DBSession,
@@ -42,7 +43,7 @@ async def create_guardian(
 async def list_guardians(
     current_user: RequireGuardiansRead,
     db: DBSession,
-    params: GuardianSearchParams = Depends(),
+    params: GuardianSearchParams = Depends(),  # noqa: B008
 ) -> GuardianListResponse:
     """Lista padres/acudientes con paginación y búsqueda."""
     service = _get_guardian_service(db)

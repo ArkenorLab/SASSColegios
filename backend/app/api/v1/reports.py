@@ -32,7 +32,7 @@ async def upload_report(
     file_name: str,
     current_user: RequireReportsWrite,
     db: DBSession,
-    file: UploadFile = File(...),
+    file: UploadFile = File(...),  # noqa: B008
 ) -> ReportResponse:
     """Sube un boletín (archivo) para un estudiante."""
     file_data = await file.read()

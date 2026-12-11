@@ -1,7 +1,7 @@
 """Servicios de eventos, mensajería y galería (Fase 12)."""
 
 
-from sqlalchemy import select
+from sqlalchemy import Column, ForeignKey, Integer, Table, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -205,7 +205,6 @@ class GalleryService:
 
 
 # Tablas de asociación (definidas inline para evitar importaciones circulares)
-from sqlalchemy import Column, ForeignKey, Integer, Table
 
 EventCourseLink = Table(
     "event_courses",

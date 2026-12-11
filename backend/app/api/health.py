@@ -16,7 +16,7 @@ async def health() -> dict[str, str]:
 
 
 @router.get("/ready")
-async def ready(db: AsyncSession = Depends(get_db)) -> dict[str, str]:
+async def ready(db: AsyncSession = Depends(get_db)) -> dict[str, str]:  # noqa: B008
     """Readiness: valida que las dependencias críticas (DB, Redis) respondan."""
     await db.execute(text("SELECT 1"))
 

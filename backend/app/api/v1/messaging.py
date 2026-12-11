@@ -54,7 +54,11 @@ async def list_messages(
     return [MessageResponse.model_validate(m) for m in msgs]
 
 
-@router.post("/{conversation_id}/messages", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{conversation_id}/messages",
+    response_model=MessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 async def send_message(
     conversation_id: int,
     data: MessageCreate,

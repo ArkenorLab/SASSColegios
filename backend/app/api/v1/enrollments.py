@@ -34,7 +34,7 @@ def _get_service(db: DBSession) -> EnrollmentService:
 )
 async def create_document_type(
     data: DocumentTypeCreate,
-    current_user: RequireCoursesWrite,
+    current_user: RequireEnrollmentsWrite,
     db: DBSession,
 ) -> DocumentTypeResponse:
     service = _get_service(db)
@@ -44,7 +44,7 @@ async def create_document_type(
 
 @router.get("/document-types", response_model=list[DocumentTypeResponse])
 async def list_document_types(
-    current_user: RequireCoursesRead,
+    current_user: RequireEnrollmentsRead,
     db: DBSession,
 ) -> list[DocumentTypeResponse]:
     service = _get_service(db)

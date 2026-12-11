@@ -39,7 +39,7 @@ async def create_student(
 async def list_students(
     current_user: RequireStudentsRead,
     db: DBSession,
-    params: StudentSearchParams = Depends(),
+    params: StudentSearchParams = Depends(),  # noqa: B008
 ) -> StudentListResponse:
     """Lista estudiantes con paginación y filtros de búsqueda."""
     service = _get_student_service(db)

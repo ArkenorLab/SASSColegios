@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import Cookie, Depends, HTTPException, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import select, selectinload
 
 from app.core.config import get_settings
 from app.db.models import User
@@ -32,15 +32,15 @@ async def get_session_token(session_token: str | None = Cookie(None)) -> str | N
 
 
 async def get_auth_service(
-    db: AsyncSession = Depends(get_db),
-    redis: Redis = Depends(get_redis),
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+    redis: Redis = Depends(get_redis),  # noqa: B008
 ) -> AuthService:
     """Crea una instancia de AuthService con DB y Redis."""
     return AuthService(db=db, redis=redis)
 
 
 async def get_session_service(
-    redis: Redis = Depends(get_redis),
+    redis: Redis = Depends(get_redis),  # noqa: B008
 ) -> SessionService:
     """Crea una instancia de SessionService con Redis."""
     return SessionService(redis=redis)
@@ -48,14 +48,14 @@ async def get_session_service(
 
 async def get_current_user(
     session_token: str | None = Cookie(None),
-    auth_service: AuthService = Depends(get_auth_service),
+    auth_service: AuthService = Depends(get_auth_service),  # noqa: B008
 ) -> User | None:
     """Retorna el usuario autenticado a partir de la cookie de sesión, o None."""
     return await auth_service.get_current_user(session_token)
 
 
 async def require_auth(
-    current_user: User | None = Depends(get_current_user),
+    current_user: User | None = Depends(get_current_user),  # noqa: B008
 ) -> User:
     """Retorna el usuario autenticado o lanza 401."""
     if current_user is None:
@@ -70,10 +70,9 @@ def require_permission(permission_name: str) -> Callable:
     """Factory de dependencia: requiere que el usuario tenga un permiso específico."""
 
     async def dependency(
-        current_user: User = Depends(require_auth),
-        auth_service: AuthService = Depends(get_auth_service),
+        current_user: User = Depends(require_auth),  # noqa: B008
+        auth_service: AuthService = Depends(get_auth_service),  # noqa: B008
     ) -> User:
-
         # Recargar usuario con rol y permisos
         result = await auth_service._db.execute(
             select(User)
