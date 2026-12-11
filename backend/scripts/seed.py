@@ -6,6 +6,7 @@ Usage:
 """
 
 import asyncio
+from datetime import datetime, timezone
 
 from passlib.context import CryptContext
 
@@ -17,9 +18,13 @@ from app.db.models import (
     Grade,
     Institution,
     Permission,
+    ReportGrade,
     Role,
     RolePermission,
+    Student,
+    User,
 )
+from app.core.security import hash_password
 from app.db.session import AsyncSessionLocal, engine
 
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
@@ -79,6 +84,22 @@ async def seed() -> None:
         # Director gets all permissions
         for perm in permission_objs:
             session.add(RolePermission(role_id=role_director.id, permission_id=perm.id))
+
+        # ── Directora por defecto ──
+        directora_user = User(
+            institution_id=institution.id,
+            role_id=role_director.id,
+            email="directora@jardinhappyface.com",
+            password_hash=hash_password("Director2024!"),
+            first_name="María",
+            last_name="Directora",
+            phone="3000000000",
+            is_active=True,
+            must_change_password=False,
+            activated_at=datetime.now(timezone.utc),
+        )
+        session.add(directora_user)
+        await session.flush()
 
         # ── Academic year ──
         ay = AcademicYear(

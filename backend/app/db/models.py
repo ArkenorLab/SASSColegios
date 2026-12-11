@@ -497,9 +497,30 @@ class Report(Base, TimestampMixin, SoftDeleteMixin):
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     uploaded_by: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     replaced_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    final_average: Mapped[Numeric | None] = mapped_column(Numeric(4, 2), nullable=True)
 
     student = relationship("Student", back_populates="reports")
     academic_period = relationship("AcademicPeriod", back_populates="reports")
+    grades = relationship("ReportGrade", back_populates="report", cascade="all, delete-orphan")
+
+
+class ReportGrade(Base, TimestampMixin):
+    """A grade (nota) within a report card."""
+
+    __tablename__ = "report_grades"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("institutions.id"), nullable=False, index=True
+    )
+    report_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("reports.id"), nullable=False, index=True
+    )
+    subject_name: Mapped[str] = mapped_column(String(100), nullable=False)  # "Matemáticas"
+    grade: Mapped[Numeric] = mapped_column(Numeric(4, 2), nullable=False)  # 4.50
+    observation: Mapped[str] = mapped_column(Text, default="", nullable=False)
+
+    report = relationship("Report", back_populates="grades")
 
 
 # ── Conversations & Messages ────────────────────────────────────────

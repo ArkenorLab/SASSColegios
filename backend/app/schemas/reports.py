@@ -1,7 +1,23 @@
 """Esquemas Pydantic para boletines y storage (DTOs de entrada/salida)."""
 
-
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class ReportGradeBase(BaseModel):
+    subject_name: str = Field(min_length=1, max_length=100)
+    grade: float = Field(ge=0, le=10)
+    observation: str = Field(default="", max_length=500)
+
+
+class ReportGradeCreate(ReportGradeBase):
+    pass
+
+
+class ReportGradeResponse(ReportGradeBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    report_id: int
 
 
 class ReportBase(BaseModel):
@@ -12,7 +28,7 @@ class ReportBase(BaseModel):
 
 
 class ReportCreate(ReportBase):
-    pass
+    grades: list[ReportGradeCreate] = Field(default_factory=list)
 
 
 class ReportUpdate(BaseModel):
@@ -28,11 +44,15 @@ class ReportResponse(ReportBase):
     id: int
     institution_id: int
     file_url: str
+    file_name: str
+    version: int
     uploaded_by: int
     replaced_by: int | None = None
+    final_average: float | None = None
     created_at: str
     updated_at: str
     deleted_at: str | None = None
+    grades: list[ReportGradeResponse] = []
 
 
 class ReportListResponse(BaseModel):

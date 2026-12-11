@@ -1,12 +1,13 @@
 """Servicio de boletines (reports): subir, listar, reemplazar, descargar con URL firmada."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Report, Student
+from app.db.models import Report, ReportGrade, Student
 from app.infrastructure.storage import StorageService
 from app.schemas.reports import ReportCreate
 
@@ -60,14 +61,6 @@ class ReportService:
         file_url = await self._storage.upload(file_data, object_name, content_type)
 
         # Marcar versiones anteriores como reemplazadas
-        await self._db.execute(
-            select(Report).where(
-                Report.student_id == data.student_id,
-                Report.academic_period_id == data.academic_period_id,
-                Report.deleted_at.is_(None),
-            )
-        )
-        # Soft-delete versiones previas
         prev_result = await self._db.execute(
             select(Report).where(
                 Report.student_id == data.student_id,
@@ -79,6 +72,13 @@ class ReportService:
             prev.deleted_at = datetime.now(UTC)
             prev.replaced_by = None  # se establecerá tras crear la nueva
 
+        # Calcular promedio final
+        grades_data = data.grades or []
+        final_average = None
+        if grades_data:
+            total = sum(float(g.grade) for g in grades_data)
+            final_average = round(total / len(grades_data), 2)
+
         report = Report(
             institution_id=institution_id,
             student_id=data.student_id,
@@ -87,10 +87,24 @@ class ReportService:
             file_name=data.file_name,
             version=new_version,
             uploaded_by=uploaded_by,
+            final_average=final_average,
         )
         self._db.add(report)
         await self._db.commit()
         await self._db.refresh(report)
+
+        # Crear las notas del boletín
+        for grade_data in grades_data:
+            report_grade = ReportGrade(
+                institution_id=institution_id,
+                report_id=report.id,
+                subject_name=grade_data.subject_name,
+                grade=grade_data.grade,
+                observation=grade_data.observation,
+            )
+            self._db.add(report_grade)
+
+        await self._db.commit()
 
         # Actualizar replaced_by en versiones previas
         for prev in prev_result.scalars().all():

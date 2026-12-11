@@ -81,6 +81,8 @@ from app.schemas.phase12 import (  # noqa: F401
 )
 from app.schemas.reports import (  # noqa: F401
     ReportCreate,
+    ReportGradeCreate,
+    ReportGradeResponse,
     ReportListResponse,
     ReportResponse,
     ReportUpdate,
@@ -154,6 +156,8 @@ __all__ = [
     "TuitionChargeResponse",
     "TuitionChargeUpdate",
     "ReportCreate",
+    "ReportGradeCreate",
+    "ReportGradeResponse",
     "ReportListResponse",
     "ReportResponse",
     "ReportUpdate",

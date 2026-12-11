@@ -1,6 +1,5 @@
 """Endpoints de boletines: subir, listar, descargar (URL firmada), reemplazar."""
 
-
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile, status
 
 from app.api.dependencies import (
@@ -27,27 +26,18 @@ def _get_service(db: DBSession) -> ReportService:
 
 @router.post("", response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
 async def upload_report(
-    student_id: int,
-    academic_period_id: int,
-    file_name: str,
+    data: ReportCreate,
     current_user: RequireReportsWrite,
     db: DBSession,
-    file: UploadFile = File(...),  # noqa: B008
 ) -> ReportResponse:
-    """Sube un boletín (archivo) para un estudiante."""
-    file_data = await file.read()
+    """Sube un boletín con notas para un estudiante."""
     service = _get_service(db)
-    data = ReportCreate(
-        student_id=student_id,
-        academic_period_id=academic_period_id,
-        file_name=file_name,
-    )
     report = await service.upload(
         data=data,
         institution_id=current_user.institution_id,
         uploaded_by=current_user.id,
-        file_data=file_data,
-        content_type=file.content_type or "application/octet-stream",
+        file_data=b"",
+        content_type="application/octet-stream",
     )
     return ReportResponse.model_validate(report)
 
